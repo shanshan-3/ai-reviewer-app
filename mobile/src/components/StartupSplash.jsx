@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  AccessibilityInfo,
   StyleSheet,
   View,
 } from 'react-native';
@@ -9,12 +8,12 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
 import { useSession } from '@/providers/session-provider';
 import { THEME } from '@/lib/theme';
 
@@ -27,7 +26,9 @@ export default function StartupSplash({ children }) {
   const [revealed, setRevealed] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
   const [imageState, setImageState] = useState('loading');
-  const [reduceMotion, setReduceMotion] = useState(/** @type {boolean | null} */ (null));
+  const reduceMotion = useReducedMotion();
+  const skipMotion = reduceMotion || imageState === 'error';
+  const dismissed = complete || (revealed && !loading && skipMotion);
   const opacity = useSharedValue(1);
   const reveal = useSharedValue(0);
   const overlayStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
@@ -40,26 +41,23 @@ export default function StartupSplash({ children }) {
   }));
 
   useEffect(() => {
-    let cancelled = false;
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      setReduceMotion,
-    );
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (!cancelled) setReduceMotion((current) => current ?? enabled);
-      })
-      .catch(() => {
-        if (!cancelled) setReduceMotion((current) => current ?? true);
-      });
+    if (dismissed) return;
+    const hideTimer = setTimeout(() => {
+      setLaidOut(true);
+      setImageState((current) => (current === 'loading' ? 'error' : current));
+    }, 2500);
+    const dismissTimer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+      setComplete(true);
+    }, 6000);
     return () => {
-      cancelled = true;
-      subscription.remove();
+      clearTimeout(hideTimer);
+      clearTimeout(dismissTimer);
     };
-  }, []);
+  }, [dismissed]);
 
   useEffect(() => {
-    if (complete || !laidOut || imageState === 'loading' || reduceMotion === null) return;
+    if (dismissed || !laidOut || imageState === 'loading') return;
 
     let cancelled = false;
     function finishReveal() {
@@ -73,7 +71,7 @@ export default function StartupSplash({ children }) {
         console.warn('Could not hide the native splash screen.', error);
       }
       if (cancelled) return;
-      if (reduceMotion || imageState === 'error') {
+      if (skipMotion) {
         reveal.set(1);
         finishReveal();
         return;
@@ -93,17 +91,17 @@ export default function StartupSplash({ children }) {
       cancelled = true;
       cancelAnimation(reveal);
     };
-  }, [complete, imageState, laidOut, reduceMotion, reveal]);
+  }, [dismissed, imageState, laidOut, reveal, skipMotion]);
 
   useEffect(() => {
-    if (complete || !revealed || loading) return;
+    if (dismissed || !revealed || loading) return;
 
     let cancelled = false;
     function finish() {
       if (!cancelled) setComplete(true);
     }
     opacity.set(withTiming(0, {
-      duration: reduceMotion || imageState === 'error' ? 0 : 260,
+      duration: 260,
       easing: EASE_OUT,
       reduceMotion: ReduceMotion.System,
     }, (finished) => {
@@ -113,28 +111,27 @@ export default function StartupSplash({ children }) {
       cancelled = true;
       cancelAnimation(opacity);
     };
-  }, [complete, imageState, loading, opacity, reduceMotion, revealed]);
+  }, [dismissed, loading, opacity, revealed]);
 
   return (
     <View style={styles.container}>
       <View
         style={styles.container}
         onLayout={() => setLaidOut(true)}
-        pointerEvents={complete ? 'auto' : 'none'}
-        accessibilityElementsHidden={!complete}
-        importantForAccessibility={complete ? 'auto' : 'no-hide-descendants'}
-        aria-hidden={!complete}
+        pointerEvents={dismissed ? 'auto' : 'none'}
+        accessibilityElementsHidden={!dismissed}
+        importantForAccessibility={dismissed ? 'auto' : 'no-hide-descendants'}
+        aria-hidden={!dismissed}
       >
         {children}
       </View>
-      {!complete && (
+      {!dismissed && (
         <Animated.View
           style={[styles.overlay, overlayStyle]}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           aria-hidden
         >
-          <StatusBar style="dark" />
           <Animated.Image
             source={require('../../assets/logo/logo-with-name-transparent.png')}
             style={[styles.logo, logoStyle]}
