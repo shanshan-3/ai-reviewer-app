@@ -32,7 +32,7 @@ export default function LoginPage() {
     const [inputFocused, setInputFocused] = useState(false);
     const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
     const errors = submitted ? validateLogin(email, password) : {};
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
 
     useEffect(() => {
         let mounted = true;
@@ -54,9 +54,6 @@ export default function LoginPage() {
                     setMessageIsError(true);
                     setMessage('Could not restore your session. Try signing in again.');
                 }
-            })
-            .finally(() => {
-                if (mounted) setLoading(false);
             });
 
         return () => { mounted = false; };
