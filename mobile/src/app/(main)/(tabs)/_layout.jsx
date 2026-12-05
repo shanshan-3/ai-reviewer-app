@@ -1,14 +1,10 @@
 import { Tabs } from 'expo-router';
+import { BottomTabBar } from 'expo-router/js-tabs';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import IconLayoutDashboard from '@tabler/icons-react-native/IconLayoutDashboard';
-import IconLayoutDashboardFilled from '@tabler/icons-react-native/IconLayoutDashboardFilled';
 import IconHelp from '@tabler/icons-react-native/IconHelp';
-import IconHelpFilled from '@tabler/icons-react-native/IconHelpFilled';
 import IconCards from '@tabler/icons-react-native/IconCards';
-import IconCardsFilled from '@tabler/icons-react-native/IconCardsFilled';
 import IconUser from '@tabler/icons-react-native/IconUser';
-import IconUserFilled from '@tabler/icons-react-native/IconUserFilled';
-import FloatingTabBar from '@/components/floating-tab-bar';
 import { useToastTabBarHeight } from '@/providers/toast-provider';
 
 function TabHeaderTitle({ children }) {
@@ -36,7 +32,9 @@ export default function TabsLayout() {
     return (
         <Tabs
             initialRouteName="dashboard"
-            tabBar={props => <FloatingTabBar {...props} onHeightChange={setTabBarHeight} />}
+            tabBar={props => <View onLayout={event => setTabBarHeight(event.nativeEvent.layout.height)}>
+                <BottomTabBar {...props} />
+            </View>}
             screenOptions={{
                 headerShown: true,
                 headerTitle: TabHeaderTitle,
@@ -47,16 +45,25 @@ export default function TabsLayout() {
                     borderBottomWidth: StyleSheet.hairlineWidth,
                 },
                 headerShadowVisible: false,
+                tabBarActiveTintColor: '#001428',
+                tabBarInactiveTintColor: '#94A3B8',
+                tabBarLabelStyle: {
+                    fontFamily: 'Geist-Medium',
+                    fontSize: 11,
+                },
+                tabBarStyle: {
+                    backgroundColor: '#FFFFFF',
+                    borderTopColor: '#E4E8EE',
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                },
             }}
         >
             <Tabs.Screen
                 name="dashboard"
                 options={{
                     title: 'Dashboard',
-                    tabBarIcon: ({ focused, color, size }) => (
-                        focused
-                            ? <IconLayoutDashboardFilled color={color} size={size} />
-                            : <IconLayoutDashboard color={color} size={size} strokeWidth={1.75} />
+                    tabBarIcon: ({ color, size }) => (
+                        <IconLayoutDashboard color={color} size={size} />
                     ),
                 }}
             />
@@ -65,10 +72,8 @@ export default function TabsLayout() {
                 name="quizzes"
                 options={{
                     title: 'Quizzes',
-                    tabBarIcon: ({ focused, color, size }) => (
-                        focused
-                            ? <IconHelpFilled color={color} size={size} />
-                            : <IconHelp color={color} size={size} strokeWidth={1.75} />
+                    tabBarIcon: ({ color, size }) => (
+                        <IconHelp color={color} size={size} />
                     ),
                 }}
             />
@@ -76,10 +81,8 @@ export default function TabsLayout() {
                 name="flashcards"
                 options={{
                     title: 'Flashcards',
-                    tabBarIcon: ({ focused, color, size }) => (
-                        focused
-                            ? <IconCardsFilled color={color} size={size} />
-                            : <IconCards color={color} size={size} strokeWidth={1.75} />
+                    tabBarIcon: ({ color, size }) => (
+                        <IconCards color={color} size={size} />
                     ),
                 }}
             />
@@ -87,10 +90,8 @@ export default function TabsLayout() {
                 name="profile"
                 options={{
                     title: 'Profile',
-                    tabBarIcon: ({ focused, color, size }) => (
-                        focused
-                            ? <IconUserFilled color={color} size={size} />
-                            : <IconUser color={color} size={size} strokeWidth={1.75} />
+                    tabBarIcon: ({ color, size }) => (
+                        <IconUser color={color} size={size} />
                     ),
                 }}
             />

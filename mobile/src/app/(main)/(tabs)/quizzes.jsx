@@ -110,7 +110,7 @@ export default function QuizzesPage() {
     return (
         <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
             <ScrollView
-                contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 112, gap: 20 }}
+                contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 20 }}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} colors={[THEME.primary]} />}
             >
                 {/* Header CTA */}

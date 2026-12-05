@@ -148,7 +148,7 @@ export default function DashboardPage() {
             <FlatList data={materials} keyExtractor={material => material.id}
                 renderItem={({ item }) => <MaterialCard material={item} deleting={deletingId === item.id} disabled={Boolean(deletingId) || loading}
                     onDelete={() => confirmDeletion(item)} onPress={() => router.push({ pathname: '/(main)/materials/[materialId]', params: { materialId: item.id } })} />}
-                contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center', padding: 20, paddingTop: 24, paddingBottom: 112, gap: 12 }}
+                contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center', padding: 20, paddingTop: 24, paddingBottom: 32, gap: 12 }}
                 refreshing={loading && materials.length > 0} onRefresh={() => load()}
                 ListHeaderComponent={<View className="gap-6 pb-2">
                     {/* Top Greeting Header */}
