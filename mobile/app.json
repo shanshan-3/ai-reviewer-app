@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/logo/logo-with-name-white-background.png",
+    "backgroundColor": "#F8F9FB",
     "userInterfaceStyle": "light",
     "scheme": "ai-reviewer",
     "ios": {
@@ -28,13 +29,27 @@
       "expo-router",
       "expo-status-bar",
       "expo-sharing",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Geist-Regular.ttf",
+            "./assets/fonts/Geist-Medium.ttf",
+            "./assets/fonts/Geist-SemiBold.ttf",
+            "./assets/fonts/Geist-Bold.ttf"
+          ]
+        }
+      ],
       [
         "expo-splash-screen",
         {
-          "image": "./assets/logo/logo-symbol-transparent.png",
-          "imageWidth": 200,
-          "backgroundColor": "#F8F9FB"
+          "image": "./assets/logo/splash-transparent.png",
+          "imageWidth": 10,
+          "backgroundColor": "#F8F9FB",
+          "dark": {
+            "image": "./assets/logo/splash-transparent.png",
+            "backgroundColor": "#F8F9FB"
+          }
         }
       ]
     ],
