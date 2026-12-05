@@ -32,6 +32,8 @@
       [
         "expo-splash-screen",
         {
+          "image": "./assets/logo/logo-symbol-transparent.png",
+          "imageWidth": 200,
           "backgroundColor": "#F8F9FB"
         }
       ]
