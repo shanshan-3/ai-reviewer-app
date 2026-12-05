@@ -16,6 +16,7 @@ import SessionProvider from '@/providers/session-provider';
 SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn('Could not hold the native splash screen.', error);
 });
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -28,6 +29,13 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontError) console.warn('Could not load Geist. Using system fonts.', fontError);
   }, [fontError]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     function updateRefresh(state) {
@@ -46,18 +54,17 @@ export default function RootLayout() {
     };
   }, []);
 
-  if (!fontsLoaded && !fontError) return null;
-
   return (
     <ThemeProvider value={NAV_THEME}>
       <StatusBar style="dark" />
       <SessionProvider>
-        <StartupSplash>
-          <Stack screenOptions={{ headerShown: false }} />
-          <PortalHost />
-        </StartupSplash>
+        {!fontsLoaded && !fontError ? null : (
+          <StartupSplash>
+            <Stack screenOptions={{ headerShown: false }} />
+            <PortalHost />
+          </StartupSplash>
+        )}
       </SessionProvider>
     </ThemeProvider>
-    
   );
 }
