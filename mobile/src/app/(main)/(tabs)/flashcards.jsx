@@ -1,36 +1,26 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
-import IconCards from '@tabler/icons-react-native/IconCards';
 import IconPlus from '@tabler/icons-react-native/IconPlus';
 import IconTrash from '@tabler/icons-react-native/IconTrash';
-import IconFileText from '@tabler/icons-react-native/IconFileText';
-import IconBook from '@tabler/icons-react-native/IconBook';
-import IconClock from '@tabler/icons-react-native/IconClock';
-import IconArrowRight from '@tabler/icons-react-native/IconArrowRight';
+import IconSearch from '@tabler/icons-react-native/IconSearch';
 import { listFlashcardDecks, deleteFlashcardDeck } from '@/lib/flashcards';
 import { useToast } from '@/providers/toast-provider';
 import CardSkeletonList from '@/components/card-skeleton';
-import { useAnimatedCount } from '@/hooks/use-animated-count';
+import EmptyStateView from '@/components/EmptyStateView';
+import { APPLE_CARD_STYLE, APPLE_HERO_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { Motion3DCard } from '@/components/motion-primitives';
 
-function formatRelativeDate(dateString) {
-    if (!dateString) return 'New';
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now - date;
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHour = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHour / 24);
+const EMPTY_FLASHCARDS_IMG = require('../../../../assets/illustrations/empty-flashcards.png');
 
-    if (diffMin < 1) return 'Just now';
-    if (diffMin < 60) return `${diffMin}m ago`;
-    if (diffHour < 24) return `${diffHour}h ago`;
-    if (diffDay === 1) return 'Yesterday';
-    if (diffDay < 7) return `${diffDay}d ago`;
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
+// Exact Figma Tabs / 03 Flashcards (8:230) stacked folder deck colors
+const FOLDER_PALETTES = [
+    { bg: '#6C84EB', title: '#FFFFFF', sub: '#E0E7FF', stat: '#FFFFFF', statSub: '#E0E7FF', trashBg: 'rgba(255,255,255,0.18)', trashColor: '#FFFFFF' },
+    { bg: '#FCA5A5', title: '#001428', sub: '#7F1D1D', stat: '#001428', statSub: '#7F1D1D', trashBg: 'rgba(0,20,40,0.08)', trashColor: '#7F1D1D' },
+    { bg: '#7DD3FC', title: '#001428', sub: '#0C4A6E', stat: '#001428', statSub: '#0C4A6E', trashBg: 'rgba(0,20,40,0.08)', trashColor: '#0C4A6E' },
+    { bg: '#BBF7D0', title: '#001428', sub: '#14532D', stat: '#001428', statSub: '#14532D', trashBg: 'rgba(0,20,40,0.08)', trashColor: '#14532D' },
+];
 
 export default function FlashcardsPage() {
     const router = useRouter();
@@ -41,6 +31,7 @@ export default function FlashcardsPage() {
     const [deletingId, setDeletingId] = useState(null);
     const [error, setError] = useState(null);
     const [selectedFilter, setSelectedFilter] = useState('all'); // 'all' | 'module' | 'topic'
+    const [searchQuery, setSearchQuery] = useState('');
     const hasLoaded = useRef(false);
 
     const load = useCallback(async (isRefresh = false) => {
@@ -100,23 +91,29 @@ export default function FlashcardsPage() {
 
     const moduleDecks = useMemo(() => decks.filter(d => d.sourceKind === 'module'), [decks]);
     const topicDecks = useMemo(() => decks.filter(d => d.sourceKind !== 'module'), [decks]);
-    const totalTerms = useMemo(() => decks.reduce((acc, d) => acc + (d.cardCount || 0), 0), [decks]);
-
-    const allCount = useAnimatedCount(decks.length);
-    const moduleCount = useAnimatedCount(moduleDecks.length);
-    const topicCount = useAnimatedCount(topicDecks.length);
-    const termsCount = useAnimatedCount(totalTerms);
 
     const filteredDecks = useMemo(() => {
-        if (selectedFilter === 'module') return moduleDecks;
-        if (selectedFilter === 'topic') return topicDecks;
-        return decks;
-    }, [decks, selectedFilter, moduleDecks, topicDecks]);
+        let base = decks;
+        if (selectedFilter === 'module') base = moduleDecks;
+        else if (selectedFilter === 'topic') base = topicDecks;
+
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return base;
+        return base.filter(d =>
+            (d.title || '').toLowerCase().includes(q) ||
+            (d.materialTitle || '').toLowerCase().includes(q) ||
+            (d.subjectName || '').toLowerCase().includes(q)
+        );
+    }, [decks, selectedFilter, moduleDecks, topicDecks, searchQuery]);
+
+    const isCompletelyEmpty = !loading && !refreshing && decks.length === 0 && !error;
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right']}>
+            <GlassBackdrop />
             <ScrollView
-                contentContainerStyle={{ padding: 18, paddingBottom: 110, gap: 16 }}
+                style={{ flex: 1, zIndex: 1 }}
+                contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 124, gap: 14 }}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
                     <RefreshControl
@@ -126,398 +123,248 @@ export default function FlashcardsPage() {
                     />
                 }
             >
-                {/* Header Action Bar */}
-                <View className="gap-3 pt-0.5">
-                    <View className="flex-row items-center justify-between">
-                        <View className="flex-1 pr-3">
-                            <Text accessibilityRole="header" className="font-geist-bold text-lg tracking-tight text-[#001428]">
-                                Study Decks
-                            </Text>
-                            <Text style={{ fontVariant: ['tabular-nums'] }} className="mt-0.5 font-geist text-xs text-[#526071]">
-                                {allCount} {allCount === 1 ? 'deck' : 'decks'} • {termsCount} {termsCount === 1 ? 'term' : 'terms'}
-                            </Text>
-                        </View>
+                {/* Header (Figma Tabs / 03 Flashcards 8:211) */}
+                <View className="flex-row items-center justify-between">
+                    <Text accessibilityRole="header" className="font-geist-bold text-[28px] leading-[34px] tracking-tight text-[#001428]">
+                        Flashcards
+                    </Text>
 
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="New deck"
-                            onPress={() => router.push('/flashcards/create')}
-                            className="flex-row items-center gap-1.5 rounded-full bg-[#001428] px-4 py-2.5"
-                            style={({ pressed }) => [
-                                {
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed ? 0.96 : 1 }],
-                                    opacity: pressed ? 0.9 : 1,
-                                },
-                            ]}
-                        >
-                            <IconPlus size={15} color="#FFFFFF" strokeWidth={2.5} />
-                            <Text className="font-geist-semibold text-xs text-white">New Deck</Text>
-                        </Pressable>
-                    </View>
-
-                    {/* Filter Choices */}
-                    <View
-                        className="flex-row rounded-xl bg-[#EAECEF] p-1"
-                        style={{ borderCurve: 'continuous' }}
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="New deck"
+                        onPress={() => router.push('/flashcards/create')}
+                        style={APPLE_HERO_STYLE}
+                        className="flex-row items-center gap-1.5 rounded-full bg-[#001428] px-3.5 py-2.5 active:opacity-90"
                     >
-                        <Pressable
-                            accessibilityRole="tab"
-                            accessibilityLabel={`All decks, ${allCount}`}
-                            accessibilityState={{ selected: selectedFilter === 'all' }}
-                            onPress={() => setSelectedFilter('all')}
-                            className={`flex-1 items-center justify-center rounded-lg py-1.5 ${
-                                selectedFilter === 'all'
-                                    ? 'bg-white'
-                                    : 'bg-transparent'
-                            }`}
-                            style={({ pressed }) => [{ borderCurve: 'continuous', opacity: pressed ? 0.8 : 1 }]}
-                        >
-                            <Text
-                                style={{ fontVariant: ['tabular-nums'] }}
-                                className={`text-xs ${
-                                    selectedFilter === 'all'
-                                        ? 'font-geist-semibold text-[#001428]'
-                                        : 'font-geist text-[#526071]'
-                                }`}
-                            >
-                                All ({allCount})
-                            </Text>
-                        </Pressable>
-
-                        <Pressable
-                            accessibilityRole="tab"
-                            accessibilityLabel={`Module decks, ${moduleCount}`}
-                            accessibilityState={{ selected: selectedFilter === 'module' }}
-                            onPress={() => setSelectedFilter('module')}
-                            className={`flex-1 items-center justify-center rounded-lg py-1.5 ${
-                                selectedFilter === 'module'
-                                    ? 'bg-white'
-                                    : 'bg-transparent'
-                            }`}
-                            style={({ pressed }) => [{ borderCurve: 'continuous', opacity: pressed ? 0.8 : 1 }]}
-                        >
-                            <Text
-                                style={{ fontVariant: ['tabular-nums'] }}
-                                className={`text-xs ${
-                                    selectedFilter === 'module'
-                                        ? 'font-geist-semibold text-[#001428]'
-                                        : 'font-geist text-[#526071]'
-                                }`}
-                            >
-                                Modules ({moduleCount})
-                            </Text>
-                        </Pressable>
-
-                        <Pressable
-                            accessibilityRole="tab"
-                            accessibilityLabel={`Topic decks, ${topicCount}`}
-                            accessibilityState={{ selected: selectedFilter === 'topic' }}
-                            onPress={() => setSelectedFilter('topic')}
-                            className={`flex-1 items-center justify-center rounded-lg py-1.5 ${
-                                selectedFilter === 'topic'
-                                    ? 'bg-white'
-                                    : 'bg-transparent'
-                            }`}
-                            style={({ pressed }) => [{ borderCurve: 'continuous', opacity: pressed ? 0.8 : 1 }]}
-                        >
-                            <Text
-                                style={{ fontVariant: ['tabular-nums'] }}
-                                className={`text-xs ${
-                                    selectedFilter === 'topic'
-                                        ? 'font-geist-semibold text-[#001428]'
-                                        : 'font-geist text-[#526071]'
-                                }`}
-                            >
-                                Topics ({topicCount})
-                            </Text>
-                        </Pressable>
-                    </View>
+                        <IconPlus size={15} color="#FFFFFF" strokeWidth={2.4} />
+                        <Text className="font-geist-medium text-xs text-white">New Deck</Text>
+                    </Pressable>
                 </View>
 
-                {/* Error */}
                 {error && (
                     <View
-                        className="flex-row items-center justify-between rounded-2xl border border-rose-200 bg-rose-50/80 p-3.5"
+                        className="flex-row items-center justify-between rounded-[20px] border border-rose-200 bg-rose-50/80 p-3.5"
                         style={{ borderCurve: 'continuous' }}
                     >
-                        <Text className="flex-1 font-geist text-xs text-rose-800 leading-snug">
+                        <Text className="flex-1 font-geist text-xs leading-snug text-rose-800">
                             {error}
                         </Text>
                         <Pressable
                             onPress={() => load()}
-                            className="ml-2 rounded-lg bg-rose-100 px-2.5 py-1 active:opacity-75"
+                            className="ml-2 rounded-full bg-rose-100 px-3 py-1 active:opacity-75"
                         >
                             <Text className="font-geist-semibold text-xs text-rose-900">Retry</Text>
                         </Pressable>
                     </View>
                 )}
 
-                {/* Loading */}
-                {loading && !refreshing && (
-                    <CardSkeletonList count={3} type="deck" />
-                )}
-
-                {/* Global Empty State */}
-                {!loading && decks.length === 0 && !error && (
-                    <View
-                        className="items-center rounded-3xl border border-[#E5E9F0] bg-white p-8 text-center"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View
-                            className="mb-3.5 h-14 w-14 items-center justify-center rounded-2xl bg-[#001428]/5 border border-[#001428]/10"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <IconCards size={26} color="#001428" strokeWidth={1.8} />
-                        </View>
-                        <Text className="font-geist-bold text-base text-[#001428]">
-                            No Decks Yet
-                        </Text>
-                        <Text className="mt-1 text-center font-geist text-xs text-[#526071] max-w-xs leading-5">
-                            Create a deck from your notes or topics to start studying.
-                        </Text>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Create flashcard deck"
-                            onPress={() => router.push('/flashcards/create')}
-                            className="mt-5 flex-row items-center gap-1.5 rounded-full bg-[#001428] px-4 py-2.5"
-                            style={({ pressed }) => [
-                                {
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed ? 0.96 : 1 }],
-                                    opacity: pressed ? 0.9 : 1,
-                                },
-                            ]}
-                        >
-                            <IconPlus size={15} color="#FFFFFF" strokeWidth={2.5} />
-                            <Text className="font-geist-semibold text-xs text-white">Create Deck</Text>
-                        </Pressable>
+                {isCompletelyEmpty ? (
+                    <View className="flex-1 justify-center">
+                        <EmptyStateView
+                            illustration={EMPTY_FLASHCARDS_IMG}
+                            title="No flashcard decks yet"
+                            description="Turn your study modules into quick flip decks for technical-term recall."
+                            ctaLabel="Create a deck"
+                            onCtaPress={() => router.push('/flashcards/create')}
+                        />
                     </View>
-                )}
-
-                {/* Filter-Specific Empty State */}
-                {!loading && decks.length > 0 && filteredDecks.length === 0 && !error && (
-                    <View
-                        className="items-center rounded-3xl border border-[#E5E9F0] bg-white p-7 text-center"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View
-                            className="mb-3.5 h-14 w-14 items-center justify-center rounded-2xl bg-[#001428]/5 border border-[#001428]/10"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            {selectedFilter === 'module' ? (
-                                <IconFileText size={24} color="#001428" strokeWidth={1.8} />
-                            ) : (
-                                <IconBook size={24} color="#001428" strokeWidth={1.8} />
-                            )}
+                ) : (
+                    <>
+                        {/* Search Bar (Figma 8:217) */}
+                        <View className="min-h-[46px] flex-row items-center gap-2.5 rounded-full border border-[#E2E8F0] bg-white px-4">
+                            <IconSearch size={17} color="#94A3B8" strokeWidth={2} accessible={false} />
+                            <TextInput
+                                value={searchQuery}
+                                onChangeText={setSearchQuery}
+                                placeholder="Find deck or technical term..."
+                                placeholderTextColor="#94A3B8"
+                                returnKeyType="search"
+                                accessibilityLabel="Search flashcard decks"
+                                className="flex-1 py-2.5 font-geist text-sm text-[#001428]"
+                            />
                         </View>
-                        <Text className="font-geist-bold text-base text-[#001428]">
-                            {selectedFilter === 'module' ? 'No Module Decks Yet' : 'No Topic Decks Yet'}
-                        </Text>
-                        <Text className="mt-1 text-center font-geist text-xs text-[#526071] max-w-xs leading-5">
-                            {selectedFilter === 'module'
-                                ? 'Generate flashcards directly from your uploaded lecture notes and study materials.'
-                                : 'Study key definitions and terminology from pre-configured BSIT curriculum topics.'}
-                        </Text>
-                        <View className="mt-5 w-full max-w-xs gap-2.5">
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`Create ${selectedFilter === 'module' ? 'module' : 'topic'} deck`}
-                                onPress={() => router.push('/flashcards/create')}
-                                className="flex-row items-center justify-center gap-1.5 rounded-2xl bg-[#001428] py-3 active:opacity-90"
-                                style={({ pressed }) => [
-                                    {
-                                        borderCurve: 'continuous',
-                                        transform: [{ scale: pressed ? 0.98 : 1 }],
-                                    },
-                                ]}
-                            >
-                                <IconPlus size={15} color="#FFFFFF" strokeWidth={2.5} />
-                                <Text className="font-geist-semibold text-xs text-white">
-                                    {selectedFilter === 'module' ? 'Create Module Deck' : 'Create Topic Deck'}
-                                </Text>
-                            </Pressable>
 
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel="Show all flashcard decks"
-                                onPress={() => setSelectedFilter('all')}
-                                className="flex-row items-center justify-center rounded-2xl border border-[#E4E8EE] bg-[#F8FAFC] py-2.5 active:bg-[#F1F4F8]"
-                                style={({ pressed }) => [
-                                    {
-                                        borderCurve: 'continuous',
-                                        transform: [{ scale: pressed ? 0.98 : 1 }],
-                                    },
-                                ]}
-                            >
-                                <Text className="font-geist-medium text-xs text-[#001428]">
-                                    Show All Decks ({decks.length})
-                                </Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                )}
-
-                {/* Decks List */}
-                {!loading && filteredDecks.map(deck => {
-                    const isDeleting = deletingId === deck.id;
-                    const isModule = deck.sourceKind === 'module';
-                    const reviewCount = deck.reviewCount ?? 0;
-                    const isNew = reviewCount === 0 && !deck.lastReviewedAt;
-
-                    // For topics: subtitle shows only the curriculum subject (e.g. "Computer Science"),
-                    // never repeating the topic name which is already the deck's main title.
-                    // For modules: only show module title if deck title doesn't already contain it.
-                    const subtitle = isModule
-                        ? (deck.materialTitle && !deck.title.toLowerCase().includes(deck.materialTitle.toLowerCase().trim())
-                            ? deck.materialTitle
-                            : null)
-                        : (deck.subjectName || null);
-
-                    return (
-                        <Pressable
-                            key={deck.id}
-                            disabled={isDeleting}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open ${deck.title}`}
-                            onPress={() => router.push(`/flashcards/${deck.id}`)}
-                            className={isDeleting ? 'opacity-40' : ''}
-                            style={({ pressed }) => [
-                                {
-                                    transform: [{ scale: pressed ? 0.985 : 1 }],
-                                },
-                            ]}
-                        >
-                            {({ pressed }) => (
-                                <View>
-                                    <View
-                                        className="rounded-3xl border border-[#E5E9F0] p-4 shadow-2xs"
-                                        style={{
-                                            borderCurve: 'continuous',
-                                            backgroundColor: pressed ? '#F8FAFC' : '#FFFFFF',
-                                        }}
+                        {/* Filter Pills (Figma 8:221) */}
+                        <View className="flex-row gap-2">
+                            {[
+                                { key: 'all', label: 'All Decks' },
+                                { key: 'module', label: `Modules (${moduleDecks.length})` },
+                                { key: 'topic', label: `Subjects (${topicDecks.length})` },
+                            ].map(tab => {
+                                const selected = selectedFilter === tab.key;
+                                return (
+                                    <Pressable
+                                        key={tab.key}
+                                        accessibilityRole="tab"
+                                        accessibilityState={{ selected }}
+                                        onPress={() => setSelectedFilter(tab.key)}
+                                        className={`rounded-full px-3.5 py-2 ${
+                                            selected
+                                                ? 'bg-[#001428]'
+                                                : 'border border-[#E2E8F0] bg-white'
+                                        }`}
                                     >
-                                        {/* Top Row: Source Icon, Tag + Subject/Module, Delete */}
-                                        <View className="flex-row items-start justify-between gap-3">
-                                            <View className="flex-1 flex-row items-start gap-3">
-                                                <View
-                                                    className="h-10 w-10 items-center justify-center rounded-xl border border-[#E4E8EE] bg-[#F1F4F8]"
-                                                    style={{ borderCurve: 'continuous' }}
-                                                >
-                                                    {isModule ? (
-                                                        <IconFileText size={18} color="#001428" strokeWidth={1.9} />
-                                                    ) : (
-                                                        <IconBook size={18} color="#001428" strokeWidth={1.9} />
-                                                    )}
-                                                </View>
+                                        <Text
+                                            style={{ fontVariant: ['tabular-nums'] }}
+                                            className={`font-geist-semibold text-[11px] ${
+                                                selected ? 'text-white' : 'text-[#526071]'
+                                            }`}
+                                        >
+                                            {tab.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
 
-                                                <View className="flex-1 min-w-0 pr-1">
-                                                    <View className="flex-row items-center gap-1.5">
-                                                        <View
-                                                            className="rounded-full bg-[#F1F4F8] px-2 py-0.5"
-                                                            style={{ borderCurve: 'continuous' }}
-                                                        >
-                                                            <Text className="font-geist-semibold text-[10px] uppercase tracking-wider text-[#526071]">
-                                                                {isModule ? 'Module' : 'Topic'}
-                                                            </Text>
-                                                        </View>
-                                                        {isNew && (
-                                                            <View
-                                                                className="rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5"
-                                                                style={{ borderCurve: 'continuous' }}
-                                                            >
-                                                                <Text className="font-geist-semibold text-[10px] text-blue-700">
-                                                                    New
-                                                                </Text>
-                                                            </View>
-                                                        )}
-                                                        {subtitle && (
-                                                            <Text
-                                                                numberOfLines={1}
-                                                                className="flex-1 font-geist text-[11px] text-[#526071]"
-                                                            >
-                                                                {subtitle}
-                                                            </Text>
-                                                        )}
-                                                    </View>
+                        {loading && !refreshing && <CardSkeletonList count={3} type="deck" />}
 
-                                                    <Text
-                                                        numberOfLines={2}
-                                                        className="mt-1.5 font-geist-bold text-[15px] leading-snug text-[#001428]"
-                                                    >
-                                                        {deck.title}
-                                                    </Text>
-                                                </View>
-                                            </View>
+                        {!loading && decks.length > 0 && filteredDecks.length === 0 && !error && (
+                            <View className="pt-2">
+                                <EmptyStateView
+                                    illustration={EMPTY_FLASHCARDS_IMG}
+                                    title="No matching decks"
+                                    description="Try clearing your search or switching back to view all flashcard decks."
+                                    ctaLabel={`Show All Decks (${decks.length})`}
+                                    onCtaPress={() => {
+                                        setSelectedFilter('all');
+                                        setSearchQuery('');
+                                    }}
+                                    secondaryLabel="Create a deck"
+                                    onSecondaryPress={() => router.push('/flashcards/create')}
+                                />
+                            </View>
+                        )}
 
+                        {/* Stacked 3D Folder Decks (Figma 8:230..266) */}
+                        {!loading && filteredDecks.length > 0 && (
+                            <View className="pb-6 pt-1">
+                                {filteredDecks.map((deck, index) => {
+                                    const palette = FOLDER_PALETTES[index % FOLDER_PALETTES.length];
+                                    const isDeleting = deletingId === deck.id;
+                                    const cardCount = deck.cardCount ?? 0;
+                                    const masteredPct =
+                                        typeof deck.masteryPercent === 'number'
+                                            ? Math.round(deck.masteryPercent)
+                                            : deck.reviewCount && cardCount > 0
+                                            ? Math.min(100, Math.round((deck.reviewCount / cardCount) * 100))
+                                            : null;
+
+                                    return (
+                                        <Motion3DCard
+                                            key={deck.id}
+                                            delay={70 + Math.min(index, 6) * 85}
+                                            offsetY={38}
+                                            scaleFrom={0.96}
+                                            restingRotateX={4}
+                                            perspective={900}
+                                            style={{
+                                                marginTop: index === 0 ? 0 : -24,
+                                                zIndex: index + 1,
+                                            }}
+                                        >
                                             <Pressable
-                                                hitSlop={12}
                                                 disabled={isDeleting}
                                                 accessibilityRole="button"
-                                                accessibilityLabel={`Delete ${deck.title}`}
-                                                onPress={() => confirmDelete(deck)}
-                                                className="h-8 w-8 items-center justify-center rounded-xl active:bg-rose-50"
-                                                style={({ pressed: trashPressed }) => [
-                                                    { borderCurve: 'continuous', opacity: trashPressed ? 0.7 : 1 },
-                                                ]}
+                                                accessibilityLabel={`Open ${deck.title}, ${cardCount} technical terms. Long press to delete.`}
+                                                onPress={() => router.push(`/flashcards/${deck.id}`)}
+                                                onLongPress={() => confirmDelete(deck)}
+                                                className={`active:opacity-95 ${isDeleting ? 'opacity-45' : ''}`}
                                             >
-                                                {isDeleting ? (
-                                                    <ActivityIndicator size="small" color="#DC2626" />
-                                                ) : (
-                                                    <IconTrash size={16} color="#94A3B8" />
-                                                )}
-                                            </Pressable>
-                                        </View>
-
-                                        {/* Footer: Card Count, Review Recency, Study CTA */}
-                                        <View className="mt-3.5 flex-row items-center justify-between border-t border-[#F1F3F6] pt-3">
-                                            <View className="flex-row items-center gap-2.5">
                                                 <View
-                                                    className="flex-row items-center gap-1.5 rounded-full bg-[#F1F4F8] px-2.5 py-1"
-                                                    style={{ borderCurve: 'continuous' }}
+                                                    style={[
+                                                        APPLE_CARD_STYLE,
+                                                        {
+                                                            backgroundColor: palette.bg,
+                                                            borderColor: 'rgba(0, 20, 40, 0.14)',
+                                                            borderWidth: 1.2,
+                                                            borderRadius: 28,
+                                                            minHeight: 134,
+                                                        },
+                                                    ]}
+                                                    className="px-5 pb-5 pt-2.5"
                                                 >
-                                                    <IconCards size={13} color="#001428" strokeWidth={2} />
-                                                    <Text
-                                                        style={{ fontVariant: ['tabular-nums'] }}
-                                                        className="font-geist-semibold text-xs text-[#001428]"
-                                                    >
-                                                        {deck.cardCount} {deck.cardCount === 1 ? 'term' : 'terms'}
-                                                    </Text>
+                                                    {/* Centered Folder Notch Pill */}
+                                                    <View
+                                                        className="mb-3 h-[7px] w-[52px] self-center rounded-full"
+                                                        style={{ backgroundColor: 'rgba(0, 20, 40, 0.16)' }}
+                                                    />
+
+                                                    <View className="flex-row items-center justify-between gap-3">
+                                                        <View className="min-w-0 flex-1 gap-1.5">
+                                                            <Text
+                                                                style={{ color: palette.sub, fontVariant: ['tabular-nums'] }}
+                                                                className="font-geist-semibold text-[11px]"
+                                                            >
+                                                                {cardCount} {cardCount === 1 ? 'technical term' : 'technical terms'}
+                                                            </Text>
+                                                            <Text
+                                                                numberOfLines={2}
+                                                                style={{ color: palette.title }}
+                                                                className="font-geist-semibold text-[18px] leading-6 tracking-tight"
+                                                            >
+                                                                {deck.title}
+                                                            </Text>
+                                                        </View>
+
+                                                        <View className="items-end gap-1">
+                                                            {masteredPct !== null ? (
+                                                                <>
+                                                                    <Text
+                                                                        style={{ color: palette.stat, fontVariant: ['tabular-nums'] }}
+                                                                        className="font-geist-bold text-[22px] leading-7 tracking-tight"
+                                                                    >
+                                                                        {masteredPct}%
+                                                                    </Text>
+                                                                    <Text
+                                                                        style={{ color: palette.statSub }}
+                                                                        className="font-geist-semibold text-[11px]"
+                                                                    >
+                                                                        Mastered
+                                                                    </Text>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Text
+                                                                        style={{ color: palette.stat, fontVariant: ['tabular-nums'] }}
+                                                                        className="font-geist-bold text-[22px] leading-7 tracking-tight"
+                                                                    >
+                                                                        {cardCount}
+                                                                    </Text>
+                                                                    <Text
+                                                                        style={{ color: palette.statSub }}
+                                                                        className="font-geist-semibold text-[11px]"
+                                                                    >
+                                                                        Ready
+                                                                    </Text>
+                                                                </>
+                                                            )}
+
+                                                            <Pressable
+                                                                accessibilityRole="button"
+                                                                accessibilityLabel={`Delete ${deck.title}`}
+                                                                hitSlop={10}
+                                                                onPress={() => confirmDelete(deck)}
+                                                                style={{ backgroundColor: palette.trashBg }}
+                                                                className="mt-1 h-7 w-7 items-center justify-center rounded-full active:opacity-75"
+                                                            >
+                                                                {isDeleting ? (
+                                                                    <ActivityIndicator size="small" color={palette.trashColor} />
+                                                                ) : (
+                                                                    <IconTrash size={13} color={palette.trashColor} strokeWidth={2} />
+                                                                )}
+                                                            </Pressable>
+                                                        </View>
+                                                    </View>
                                                 </View>
-
-                                                <View className="flex-row items-center gap-1">
-                                                    <IconClock size={12} color="#94A3B8" strokeWidth={2} />
-                                                    <Text
-                                                        style={{ fontVariant: ['tabular-nums'] }}
-                                                        className="font-geist text-[11px] text-[#526071]"
-                                                    >
-                                                        {reviewCount > 0
-                                                            ? `${reviewCount}× · ${formatRelativeDate(deck.lastReviewedAt)}`
-                                                            : 'Not studied'}
-                                                    </Text>
-                                                </View>
-                                            </View>
-
-                                            <View
-                                                className="flex-row items-center gap-1 rounded-full bg-[#001428] px-3.5 py-1.5"
-                                                style={{ borderCurve: 'continuous' }}
-                                            >
-                                                <Text className="font-geist-semibold text-xs text-white">Study</Text>
-                                                <IconArrowRight size={12} color="#FFFFFF" strokeWidth={2.5} />
-                                            </View>
-                                        </View>
-                                    </View>
-
-                                    {/* Subtle Stacked-Deck Edge */}
-                                    <View
-                                        className="mx-4 h-1.5 rounded-b-2xl border-x border-b border-[#E5E9F0] bg-[#F8FAFC]"
-                                        style={{ borderCurve: 'continuous' }}
-                                    />
-                                </View>
-                            )}
-                        </Pressable>
-                    );
-                })}
+                                            </Pressable>
+                                        </Motion3DCard>
+                                    );
+                                })}
+                            </View>
+                        )}
+                    </>
+                )}
             </ScrollView>
         </SafeAreaView>
     );

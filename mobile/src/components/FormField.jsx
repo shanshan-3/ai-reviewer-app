@@ -1,11 +1,11 @@
-import { forwardRef } from "react";
+import { forwardRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import IconEye from "@tabler/icons-react-native/IconEye";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 
 /**
  * A labeled text input with an optional leading icon, password toggle,
- * and inline error message.
+ * cyan focus state, and inline error message matching Figma Input/Field.
  *
  * @param {{
  *   label: string,
@@ -17,8 +17,9 @@ import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
  *   showPassword?: boolean,
  *   onTogglePassword?: () => void,
  *   containerClassName?: string,
- *   onFocus?: () => void,
- * } & import('react-native').TextInputProps} props
+ *   onFocus?: (e: any) => void,
+ *   onBlur?: (e: any) => void,
+ * } & import('react').TextInputProps} props
  */
 const FormField = forwardRef(function FormField(
   {
@@ -32,41 +33,57 @@ const FormField = forwardRef(function FormField(
     onTogglePassword,
     containerClassName = "",
     onFocus,
+    onBlur,
     ...inputProps
   },
   ref,
 ) {
+  const [focused, setFocused] = useState(false);
   const PasswordVisibilityIcon = showPassword ? IconEyeOff : IconEye;
   const hasError = Boolean(error) || invalid;
   const errorId = `${labelId}-error`;
+  const iconColor = hasError ? "#F43F5E" : focused ? "#0BB5F4" : "#94A3B8";
 
   return (
     <View className={`gap-1.5 ${containerClassName}`}>
       <Text
         nativeID={labelId}
-        className="font-geist-semibold text-xs tracking-wider uppercase text-[#526071]"
+        className="font-geist-semibold text-xs tracking-wide text-[#001428]"
       >
         {label}
       </Text>
       <View className="relative">
         <TextInput
           ref={ref}
-          onFocus={onFocus}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           accessibilityLabel={error ? `${label}. ${error}` : label}
           accessibilityLabelledBy={labelId}
           aria-invalid={hasError}
           aria-describedby={hasError ? errorId : undefined}
           accessibilityState={{ invalid: hasError }}
           placeholderTextColor="#94A3B8"
-          selectionColor="rgba(0, 20, 40, 0.2)"
-          cursorColor="#001428"
-          selectionHandleColor="#001428"
-          style={{ borderCurve: 'continuous' }}
-          className={`font-geist min-h-14 rounded-2xl border bg-white py-3 text-base text-[#001428] shadow-2xs ${
-            hasError
-              ? "border-[#DC2626] bg-rose-50/20"
-              : "border-[#E4E8EE] focus:border-[#001428]"
-          } ${Icon ? "pl-12" : "pl-4"} ${isPassword ? "pr-14" : "pr-4"}`}
+          selectionColor="rgba(11, 181, 244, 0.25)"
+          cursorColor="#0BB5F4"
+          selectionHandleColor="#0BB5F4"
+          style={{
+            borderCurve: "continuous",
+            borderWidth: focused || hasError ? 1.5 : 1,
+            borderColor: hasError
+              ? "#F43F5E"
+              : focused
+              ? "#0BB5F4"
+              : "#E2E8F0",
+          }}
+          className={`font-geist min-h-[52px] rounded-[16px] bg-white py-3 text-[15px] text-[#001428] ${
+            hasError ? "bg-rose-50/40" : ""
+          } ${Icon ? "pl-11" : "pl-4"} ${isPassword ? "pr-14" : "pr-4"}`}
           secureTextEntry={isPassword && !showPassword}
           {...inputProps}
         />
@@ -75,9 +92,9 @@ const FormField = forwardRef(function FormField(
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            className="absolute bottom-0 left-4 top-0 justify-center"
+            className="absolute bottom-0 left-3.5 top-0 justify-center"
           >
-            <Icon size={20} color={hasError ? "#DC2626" : "#64748B"} />
+            <Icon size={18} color={iconColor} strokeWidth={1.9} />
           </View>
         )}
         {isPassword && onTogglePassword && (
@@ -86,17 +103,12 @@ const FormField = forwardRef(function FormField(
             accessibilityLabel={showPassword ? "Hide password" : "Show password"}
             onPress={onTogglePassword}
             hitSlop={8}
-            style={({ pressed }) => [
-              {
-                borderCurve: 'continuous',
-                transform: [{ scale: pressed ? 0.95 : 1 }],
-              },
-            ]}
-            className="absolute bottom-0 right-1 top-0 min-h-12 min-w-12 items-center justify-center rounded-xl border-2 border-transparent active:bg-[#F1F4F8]"
+            className="absolute bottom-0 right-1 top-0 min-h-12 min-w-12 items-center justify-center rounded-full active:bg-[#F1F5F9]"
           >
             <PasswordVisibilityIcon
-              size={20}
-              color="#001428"
+              size={18}
+              color={focused ? "#001428" : "#64748B"}
+              strokeWidth={1.9}
               accessible={false}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
@@ -108,7 +120,7 @@ const FormField = forwardRef(function FormField(
         <Text
           nativeID={errorId}
           accessibilityLiveRegion="polite"
-          className="font-geist text-xs text-[#DC2626]"
+          className="font-geist text-xs text-[#F43F5E]"
         >
           {error}
         </Text>

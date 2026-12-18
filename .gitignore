@@ -14,22 +14,22 @@ server/.material-local/
 .agent
 .claude
 **/.claude/
+AGENTS.md
+**/AGENTS.md
 
-# Fullstack Audit local architecture maps (AI navigation only)
+# Local AI architecture maps and scratch files
 docs/frontend-atlas/
 docs/backend-atlas/
-docs/llms.txt
-docs/llms-full.txt
-docs/graph.json
-docs/THEME_MIGRATION_PUNCHLIST.md
-docs/planned-revisions.md
-
-# Fullstack Audit local architecture maps (AI navigation only)
 docs/adaptive-atlas/
 docs/reference-atlas/
 docs/cloned-repos/
 docs/clone-repo/
 docs/research/
-GLOSSARY.md
 docs/adr/
+docs/llms.txt
+docs/llms-full.txt
+docs/graph.json
+docs/THEME_MIGRATION_PUNCHLIST.md
+docs/planned-revisions.md
+GLOSSARY.md
 .scratch/

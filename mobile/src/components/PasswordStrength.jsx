@@ -1,12 +1,12 @@
 import { Text, View } from "react-native";
-import { THEME as theme } from "@/lib/theme";
+import { MotionProgressBar } from "@/components/motion-primitives";
 
 const LEVELS = [
-  { label: "Too short", color: theme.destructive, bars: 1 },
-  { label: "Weak", color: theme.destructive, bars: 1 },
-  { label: "Fair", color: theme.chart4, bars: 2 },
-  { label: "Good", color: theme.chart2, bars: 3 },
-  { label: "Strong", color: theme.chart2, bars: 4 },
+  { label: "Too short", color: "#F43F5E", bars: 1 },
+  { label: "Weak", color: "#F43F5E", bars: 1 },
+  { label: "Fair", color: "#F59E0B", bars: 2 },
+  { label: "Good", color: "#10B981", bars: 3 },
+  { label: "Strong", color: "#10B981", bars: 4 },
 ];
 
 function getStrength(password) {
@@ -28,21 +28,24 @@ export default function PasswordStrength({ password }) {
   const level = LEVELS[strength];
 
   return (
-    <View className="mt-1 gap-1.5">
+    <View className="mt-2.5 gap-1.5">
       <View className="flex-row gap-1.5">
         {[0, 1, 2, 3].map((i) => (
-          <View
-            key={i}
-            className="h-1 flex-1 rounded-full"
-            style={{
-              backgroundColor: i < level.bars ? level.color : theme.border,
-            }}
-          />
+          <View key={i} className="flex-1">
+            <MotionProgressBar
+              percent={i < level.bars ? 100 : 0}
+              delay={i * 70}
+              duration={260}
+              trackClassName="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]"
+              fillClassName="h-full rounded-full"
+              fillColor={level.color}
+            />
+          </View>
         ))}
       </View>
       <Text
         accessibilityLiveRegion="polite"
-        className="font-geist text-xs"
+        className="font-geist-medium text-xs"
         style={{ color: level.color }}
       >
         {level.label}

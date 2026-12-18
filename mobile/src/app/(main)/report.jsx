@@ -1,61 +1,71 @@
-import { useCallback, useState } from 'react';
-import {
-    ActivityIndicator,
-    Pressable,
-    RefreshControl,
-    ScrollView,
-    Text,
-    View,
-    useWindowDimensions,
-} from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import IconArrowLeft from '@tabler/icons-react-native/IconArrowLeft';
-import IconRotate from '@tabler/icons-react-native/IconRotate';
-import IconFlame from '@tabler/icons-react-native/IconFlame';
-import IconCircleCheck from '@tabler/icons-react-native/IconCircleCheck';
-import IconAlertTriangle from '@tabler/icons-react-native/IconAlertTriangle';
-import IconInfoCircle from '@tabler/icons-react-native/IconInfoCircle';
-import IconAward from '@tabler/icons-react-native/IconAward';
-import IconBulb from '@tabler/icons-react-native/IconBulb';
-import IconBooks from '@tabler/icons-react-native/IconBooks';
-import IconCards from '@tabler/icons-react-native/IconCards';
-import IconTrendingUp from '@tabler/icons-react-native/IconTrendingUp';
-import { getUserReport, getUserStreak } from '@/lib/progress';
+import { router, useFocusEffect } from 'expo-router';
+import IconChartBar from '@tabler/icons-react-native/IconChartBar';
+import MaterialScreenHeader from '@/components/MaterialScreenHeader';
+import EmptyStateView from '@/components/EmptyStateView';
+import { getUserReport } from '@/lib/progress';
 import { listUserQuizzes } from '@/lib/quizzes';
+import { APPLE_CARD_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { MotionBarGrow, MotionEntrance, MotionProgressBar } from '@/components/motion-primitives';
+
+const EMPTY_ANALYTICS_IMG = require('../../../assets/illustrations/empty-analytics.png');
+
+// Exact Figma Analytics / 01 Performance Report (24:93) capsule bar colors
+const BAR_STYLES = [
+    { bg: '#0A2540', text: '#67D4FB' },
+    { bg: '#5B7CFA', text: '#E8EEFF' },
+    { bg: '#0BB5F4', text: '#FFFFFF' },
+    { bg: '#0A2540', text: '#67D4FB' },
+    { bg: '#10B981', text: '#FFFFFF' },
+];
+
+// Exact Figma Analytics / 01 Performance Report (24:114) pastel subject mastery pill palettes
+const MASTERY_PILLS = [
+    { rowBg: '#EDE9FE', badgeBg: '#8B5CF6', fillBg: '#8B5CF6' },
+    { rowBg: '#D4F2FE', badgeBg: '#0BB5F4', fillBg: '#0284C7' },
+    { rowBg: '#DCFCE7', badgeBg: '#10B981', fillBg: '#059669' },
+];
+const WEAK_PILL = { rowBg: '#FFE4E6', badgeBg: '#F43F5E', fillBg: '#F43F5E' };
+
+const WEEK_DAYS = [
+    { dayIdx: 1, label: 'Mon' },
+    { dayIdx: 2, label: 'Tue' },
+    { dayIdx: 3, label: 'Wed' },
+    { dayIdx: 4, label: 'Thu' },
+    { dayIdx: 5, label: 'Fri' },
+    { dayIdx: 6, label: 'Sat' },
+    { dayIdx: 0, label: 'Sun' },
+];
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function PerformanceReportPage() {
-    const router = useRouter();
-    const { width: windowWidth } = useWindowDimensions();
-    const [cardWidth, setCardWidth] = useState(Math.min(windowWidth - 32, 680));
-    const [report, setReport] = useState(null);
-    const [quizzes, setQuizzes] = useState([]);
-    const [streakData, setStreakData] = useState(null);
+    const hasLoaded = useRef(false);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState(null);
+    const [period, setPeriod] = useState('weekly'); // 'weekly' | 'month'
+    const [report, setReport] = useState(null);
+    const [quizzes, setQuizzes] = useState([]);
+    const [error, setError] = useState('');
 
-    const loadData = useCallback(async (isRefresh = false) => {
-        if (isRefresh) setRefreshing(true);
-        setError(null);
-
+    const load = useCallback(async (isRefresh = false) => {
+        if (isRefresh) {
+            setRefreshing(true);
+        } else if (!hasLoaded.current) {
+            setLoading(true);
+        }
+        setError('');
         try {
-            const [reportRes, quizzesRes, streakRes] = await Promise.all([
+            const [reportRes, quizzesRes] = await Promise.all([
                 getUserReport().catch(() => null),
                 listUserQuizzes().catch(() => ({ quizzes: [] })),
-                getUserStreak().catch(() => null),
             ]);
-
-            if (reportRes?.report) {
-                setReport(reportRes.report);
-            }
-            setQuizzes(quizzesRes?.quizzes || []);
-            if (streakRes?.streak) {
-                setStreakData(streakRes.streak);
-            }
+            if (reportRes?.report) setReport(reportRes.report);
+            if (quizzesRes?.quizzes) setQuizzes(quizzesRes.quizzes);
+            hasLoaded.current = true;
         } catch (err) {
-            setError(err.message || 'Could not load your performance metrics.');
+            setError(err.message || 'Could not load performance report.');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -64,667 +74,362 @@ export default function PerformanceReportPage() {
 
     useFocusEffect(
         useCallback(() => {
-            loadData(false);
-        }, [loadData])
+            load(false);
+        }, [load])
     );
 
     const summary = report?.summary ?? {};
-    const estimates = report?.estimates ?? [];
-    const strengths = report?.strengths ?? [];
-    const weaknesses = report?.weaknesses ?? [];
-    const hasSparseData = report?.hasSparseData ?? false;
-    const accuracy = summary.overallAccuracy ?? 0;
-    const currentStreak = streakData?.currentStreak ?? summary.currentStreak ?? 0;
-    const longestStreak = streakData?.longestStreak ?? summary.longestStreak ?? 0;
-    const totalAnswers = summary.totalQuestionsAnswered ?? 0;
-    const quizzesDone = summary.totalQuizzesCompleted ?? quizzes.filter(q => q.session?.status === 'completed').length;
-    const deckReviews = summary.totalFlashcardReviews ?? 0;
+    const estimates = useMemo(() => report?.estimates ?? [], [report?.estimates]);
+    const completedQuizzes = useMemo(
+        () => quizzes.filter(q => q.session?.status === 'completed' && q.questionCount > 0),
+        [quizzes]
+    );
 
-    // Build client-resilient quiz score trend from completed sessions
-    const completedQuizScores = (quizzes || [])
-        .filter(q => q.session?.status === 'completed' && (q.session?.question_count ?? 0) > 0)
-        .map(q => {
-            const correct = q.session?.correct_count ?? 0;
-            const total = q.session?.question_count ?? 1;
-            return Math.round((correct / total) * 100);
-        })
-        .slice(0, 10)
-        .reverse();
+    const quizzesDone = summary.totalQuizzesCompleted ?? completedQuizzes.length;
+    const avgScore = useMemo(() => {
+        if (typeof summary.overallAccuracy === 'number' && summary.overallAccuracy > 0) {
+            return Math.round(summary.overallAccuracy);
+        }
+        if (completedQuizzes.length === 0) return 0;
+        const total = completedQuizzes.reduce(
+            (sum, q) => sum + (q.session.correctCount / q.questionCount) * 100,
+            0
+        );
+        return Math.round(total / completedQuizzes.length);
+    }, [summary.overallAccuracy, completedQuizzes]);
 
-    const quizScoreTrend = report?.quizScoreTrend?.length
-        ? report.quizScoreTrend
-        : completedQuizScores;
+    // Build full calendar capsule bars (all 7 days for Weekly, last 5 months for Month)
+    const capsuleBars = useMemo(() => {
+        const now = new Date();
 
-    const eligibleCount = estimates.filter(e => e.eligible).length;
-    const proficientCount = Math.max(0, eligibleCount - strengths.length - weaknesses.length);
+        if (period === 'month') {
+            const months = [];
+            for (let offset = 4; offset >= 0; offset--) {
+                const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+                months.push({
+                    year: d.getFullYear(),
+                    month: d.getMonth(),
+                    label: MONTH_LABELS[d.getMonth()],
+                    scores: [],
+                });
+            }
 
-    // Circular Mastery Gauge calculations
-    const gaugeRadius = 54;
-    const strokeWidth = 11;
-    const circumference = 2 * Math.PI * gaugeRadius;
-    const strokeDashoffset = circumference - (circumference * Math.min(100, Math.max(0, accuracy))) / 100;
-    const gaugeColor = accuracy >= 80 ? '#059669' : accuracy >= 60 ? '#001428' : '#D97706';
+            completedQuizzes.forEach(q => {
+                const raw = q.session?.completedAt || q.createdAt;
+                if (!raw) return;
+                const d = new Date(raw);
+                if (Number.isNaN(d.getTime())) return;
+                const bucket = months.find(m => m.year === d.getFullYear() && m.month === d.getMonth());
+                if (bucket) {
+                    bucket.scores.push(Math.round((q.session.correctCount / q.questionCount) * 100));
+                }
+            });
 
-    // Trajectory Line Chart geometry
-    const chartWidth = Math.max(cardWidth - 40, 260);
-    const chartHeight = 120;
-    const padX = 24;
-    const padY = 16;
-    const innerW = chartWidth - padX * 2;
-    const innerH = chartHeight - padY * 2;
+            return months.map(m => ({
+                label: m.label,
+                score: m.scores.length > 0
+                    ? Math.round(m.scores.reduce((a, b) => a + b, 0) / m.scores.length)
+                    : null,
+            }));
+        }
 
-    const trendPoints = quizScoreTrend.map((score, i) => {
-        const x = padX + (quizScoreTrend.length > 1 ? (i / (quizScoreTrend.length - 1)) * innerW : innerW / 2);
-        const y = padY + innerH - (Math.min(100, Math.max(0, score)) / 100) * innerH;
-        return { x, y, score };
-    });
+        // Weekly: always show Mon–Sun, filling scores from completed quizzes on each weekday
+        const byWeekday = new Map(WEEK_DAYS.map(w => [w.dayIdx, []]));
+        const sevenDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
 
-    const trendPath = trendPoints.length > 1
-        ? trendPoints.reduce((acc, pt, i, arr) => {
-              if (i === 0) return `M ${pt.x} ${pt.y}`;
-              const prev = arr[i - 1];
-              const cx = (prev.x + pt.x) / 2;
-              return `${acc} C ${cx} ${prev.y}, ${cx} ${pt.y}, ${pt.x} ${pt.y}`;
-          }, '')
-        : '';
+        const recentWeekQuizzes = completedQuizzes.filter(q => {
+            const raw = q.session?.completedAt || q.createdAt;
+            if (!raw) return false;
+            const d = new Date(raw);
+            return !Number.isNaN(d.getTime()) && d.getTime() >= sevenDaysAgo;
+        });
 
-    const areaPath = trendPoints.length > 1
-        ? `${trendPath} L ${trendPoints[trendPoints.length - 1].x} ${chartHeight} L ${trendPoints[0].x} ${chartHeight} Z`
-        : '';
+        const sourceQuizzes = recentWeekQuizzes.length > 0 ? recentWeekQuizzes : completedQuizzes;
+        sourceQuizzes.forEach(q => {
+            const raw = q.session?.completedAt || q.createdAt;
+            if (!raw) return;
+            const d = new Date(raw);
+            if (Number.isNaN(d.getTime())) return;
+            const pct = Math.round((q.session.correctCount / q.questionCount) * 100);
+            byWeekday.get(d.getDay())?.push(pct);
+        });
+
+        return WEEK_DAYS.map(w => {
+            const scores = byWeekday.get(w.dayIdx) || [];
+            return {
+                label: w.label,
+                score: scores.length > 0
+                    ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+                    : null,
+            };
+        });
+    }, [completedQuizzes, period]);
+
+    const sortedSubjects = useMemo(() => {
+        if (!estimates.length) return [];
+        return [...estimates].sort((a, b) => (b.accuracy ?? 0) - (a.accuracy ?? 0));
+    }, [estimates]);
+
+    const isEmpty = !loading && quizzesDone === 0 && estimates.length === 0 && !error;
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right']}>
-            {/* Header */}
-            <View className="flex-row items-center justify-between border-b border-[#E4E8EE] bg-white px-4 py-3">
-                <Pressable
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    onPress={() => router.back()}
-                    style={({ pressed }) => [{ borderCurve: 'continuous', transform: [{ scale: pressed ? 0.95 : 1 }] }]}
-                    className="h-10 w-10 items-center justify-center rounded-xl bg-[#F1F4F8] active:opacity-75"
-                >
-                    <IconArrowLeft size={20} color="#001428" />
-                </Pressable>
-
-                <View className="items-center">
-                    <Text className="font-geist-bold text-base tracking-tight text-[#001428]">
-                        Performance Report
-                    </Text>
-                </View>
-
-                <Pressable
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel="Refresh report"
-                    onPress={() => loadData(true)}
-                    disabled={refreshing || loading}
-                    className="h-10 w-10 items-center justify-center rounded-xl bg-[#F1F4F8] active:opacity-75"
-                    style={{ borderCurve: 'continuous' }}
-                >
-                    <IconRotate size={18} color="#001428" />
-                </Pressable>
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right', 'bottom']}>
+            <GlassBackdrop />
+            <View style={{ zIndex: 1 }}>
+                <MaterialScreenHeader title="Performance Report" />
             </View>
 
-            {loading && !refreshing ? (
-                <View className="flex-1 items-center justify-center p-6">
-                    <ActivityIndicator size="large" color="#001428" />
-                    <Text className="mt-3 font-geist text-sm text-[#526071]">
-                        Loading report...
-                    </Text>
-                </View>
-            ) : error ? (
-                <View className="flex-1 items-center justify-center p-6">
-                    <View
-                        className="w-full max-w-sm rounded-2xl border border-red-200 bg-red-50 p-5 text-center shadow-2xs"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="items-center">
-                            <IconAlertTriangle size={32} color="#DC2626" />
-                            <Text className="mt-2 font-geist-bold text-base text-red-900">
-                                Could Not Load Report
-                            </Text>
-                            <Text className="mt-1 text-center font-geist text-xs text-red-700">
-                                {error}
-                            </Text>
-                            <Pressable
-                                onPress={() => loadData(false)}
-                                className="mt-4 rounded-xl bg-red-600 px-4 py-2"
-                                style={{ borderCurve: 'continuous' }}
-                            >
-                                <Text className="font-geist-semibold text-xs text-white">
-                                    Retry
-                                </Text>
-                            </Pressable>
-                        </View>
+            <ScrollView
+                style={{ flex: 1, zIndex: 1 }}
+                contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 40, gap: 16 }}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                    <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor="#001428" />
+                }
+            >
+                {loading && !refreshing ? (
+                    <View className="flex-1 items-center justify-center py-20">
+                        <ActivityIndicator size="large" color="#0BB5F4" />
+                        <Text className="mt-3 font-geist text-sm text-[#526071]">Loading report…</Text>
                     </View>
-                </View>
-            ) : (
-                <ScrollView
-                    contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={refreshing}
-                            onRefresh={() => loadData(true)}
-                            tintColor="#001428"
+                ) : error ? (
+                    <View className="rounded-[24px] border border-rose-200 bg-[#FFE4E6] p-5">
+                        <Text className="font-geist-medium text-sm text-[#BE123C]">{error}</Text>
+                    </View>
+                ) : isEmpty ? (
+                    <View className="flex-1 justify-center">
+                        <EmptyStateView
+                            illustration={EMPTY_ANALYTICS_IMG}
+                            title="No mastery data yet"
+                            description="Complete a practice quiz to track weekly trends and subject readiness."
+                            ctaLabel="Take a quiz"
+                            onCtaPress={() => router.push('/(main)/quizzes/create')}
                         />
-                    }
-                >
-                    {/* 1. Overall Mastery Card with Native SVG Circular Gauge */}
-                    <View
-                        onLayout={(e) => setCardWidth(e.nativeEvent.layout.width)}
-                        className="overflow-hidden rounded-2xl border border-[#E4E8EE] bg-white p-4 shadow-2xs"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="flex-row items-center justify-between pb-3 border-b border-[#F1F4F8]">
-                            <View>
-                                <Text className="font-geist-semibold text-xs uppercase tracking-wider text-[#526071]">
-                                    Overall Practice Mastery
-                                </Text>
-                                <Text className="mt-0.5 font-geist text-xs text-[#526071]">
-                                    Across {totalAnswers} recorded answers
-                                </Text>
-                            </View>
-                            <View className="flex-row items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1">
-                                <IconFlame
-                                    size={14}
-                                    color="#D97706"
-                                    fill={currentStreak > 0 ? '#FDE68A' : 'none'}
-                                />
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="font-geist-bold text-xs text-amber-900"
-                                >
-                                    {currentStreak}d
-                                </Text>
-                            </View>
-                        </View>
+                    </View>
+                ) : (
+                    <>
+                        {/* Weekly Progress Chart Card (Figma 24:76) */}
+                        <MotionEntrance
+                            delay={40}
+                            duration={380}
+                            offsetY={14}
+                            className="gap-4 rounded-[28px] border border-[#E2E8F0] bg-[#EFF9FF] p-[18px]"
+                            style={{ borderCurve: 'continuous' }}
+                        >
+                            <View className="flex-row items-center justify-between">
+                                <View className="h-[38px] w-[38px] items-center justify-center rounded-full bg-[#001428]">
+                                    <IconChartBar size={18} color="#0BB5F4" strokeWidth={2} accessible={false} />
+                                </View>
 
-                        {/* Circular Gauge and Legend */}
-                        <View className="flex-row items-center justify-between pt-3">
-                            {/* SVG Radial Gauge */}
-                            <View className="relative items-center justify-center" style={{ width: 140, height: 140 }}>
-                                <Svg width={140} height={140} viewBox="0 0 140 140">
-                                    {/* Track */}
-                                    <Circle
-                                        cx={70}
-                                        cy={70}
-                                        r={gaugeRadius}
-                                        stroke="#F1F4F8"
-                                        strokeWidth={strokeWidth}
-                                        fill="none"
-                                    />
-                                    {/* Progress Ring */}
-                                    <Circle
-                                        cx={70}
-                                        cy={70}
-                                        r={gaugeRadius}
-                                        stroke={gaugeColor}
-                                        strokeWidth={strokeWidth}
-                                        strokeDasharray={`${circumference}`}
-                                        strokeDashoffset={strokeDashoffset}
-                                        strokeLinecap="round"
-                                        fill="none"
-                                        transform="rotate(-90 70 70)"
-                                    />
-                                </Svg>
-                                <View className="absolute inset-0 items-center justify-center">
+                                {/* Weekly / Month Segmented Pill Toggle */}
+                                <View className="flex-row gap-1 rounded-full border border-[#E2E8F0] bg-white p-[3px]">
+                                    {[
+                                        { id: 'weekly', label: 'Weekly' },
+                                        { id: 'month', label: 'Month' },
+                                    ].map(tab => {
+                                        const active = period === tab.id;
+                                        return (
+                                            <Pressable
+                                                key={tab.id}
+                                                accessibilityRole="tab"
+                                                accessibilityState={{ selected: active }}
+                                                onPress={() => setPeriod(tab.id)}
+                                                className={`rounded-full px-3.5 py-1.5 ${
+                                                    active ? 'bg-[#001428]' : 'bg-white'
+                                                }`}
+                                            >
+                                                <Text
+                                                    className={`font-geist-semibold text-[11px] ${
+                                                        active ? 'text-white' : 'text-[#526071]'
+                                                    }`}
+                                                >
+                                                    {tab.label}
+                                                </Text>
+                                            </Pressable>
+                                        );
+                                    })}
+                                </View>
+                            </View>
+
+                            {/* Metrics Summary Row */}
+                            <View className="flex-row items-center gap-6">
+                                <View className="flex-row items-end gap-1.5">
                                     <Text
                                         style={{ fontVariant: ['tabular-nums'] }}
-                                        className="font-geist-bold text-3xl text-[#001428]"
+                                        className="font-geist-bold text-[22px] leading-7 tracking-tight text-[#001428]"
                                     >
-                                        {accuracy}%
+                                        {quizzesDone}
                                     </Text>
-                                    <Text className="font-geist text-[10px] text-[#526071]">
-                                        Accuracy
-                                    </Text>
-                                </View>
-                            </View>
-
-                            {/* Readiness breakdown */}
-                            <View className="flex-1 justify-center pl-3">
-                                <Text className="font-geist-bold text-base text-[#001428]">
-                                    Topic Readiness
-                                </Text>
-                                <Text className="mt-0.5 font-geist text-[11px] leading-4 text-[#526071]">
-                                    {eligibleCount > 0
-                                        ? `${eligibleCount} topics with evaluated accuracy`
-                                        : 'Answer at least 5 questions per topic to establish accuracy'}
-                                </Text>
-
-                                <View className="mt-2.5 gap-1.5">
-                                    <View className="flex-row items-center justify-between rounded-lg bg-emerald-50/70 px-2.5 py-1">
-                                        <View className="flex-row items-center gap-1.5">
-                                            <View className="h-2 w-2 rounded-full bg-emerald-600" />
-                                            <Text className="font-geist-medium text-[11px] text-emerald-950">Mastered (≥80%)</Text>
-                                        </View>
-                                        <Text style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-[11px] text-emerald-950">
-                                            {strengths.length}
-                                        </Text>
-                                    </View>
-
-                                    <View className="flex-row items-center justify-between rounded-lg bg-[#F1F4F8] px-2.5 py-1">
-                                        <View className="flex-row items-center gap-1.5">
-                                            <View className="h-2 w-2 rounded-full bg-[#001428]" />
-                                            <Text className="font-geist-medium text-[11px] text-[#001428]">Proficient (60–79%)</Text>
-                                        </View>
-                                        <Text style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-[11px] text-[#001428]">
-                                            {proficientCount}
-                                        </Text>
-                                    </View>
-
-                                    <View className="flex-row items-center justify-between rounded-lg bg-amber-50/70 px-2.5 py-1">
-                                        <View className="flex-row items-center gap-1.5">
-                                            <View className="h-2 w-2 rounded-full bg-amber-600" />
-                                            <Text className="font-geist-medium text-[11px] text-amber-950">Needs Review (&lt;60%)</Text>
-                                        </View>
-                                        <Text style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-[11px] text-amber-950">
-                                            {weaknesses.length}
-                                        </Text>
-                                    </View>
-                                </View>
-                            </View>
-                        </View>
-
-                        {/* 4-Stat Activity Grid */}
-                        <View
-                            className="mt-4 grid grid-cols-2 flex-row flex-wrap divide-x divide-y divide-[#E4E8EE] rounded-xl border border-[#E4E8EE] bg-[#F8F8FF]"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="w-1/2 p-3">
-                                <View className="flex-row items-center gap-1.5">
-                                    <IconBooks size={14} color="#526071" />
-                                    <Text className="font-geist text-[11px] text-[#526071]">Quizzes Taken</Text>
-                                </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="mt-1 font-geist-bold text-lg text-[#001428]"
-                                >
-                                    {quizzesDone}
-                                </Text>
-                            </View>
-
-                            <View className="w-1/2 p-3">
-                                <View className="flex-row items-center gap-1.5">
-                                    <IconCards size={14} color="#526071" />
-                                    <Text className="font-geist text-[11px] text-[#526071]">Flashcard Reviews</Text>
-                                </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="mt-1 font-geist-bold text-lg text-[#001428]"
-                                >
-                                    {deckReviews}
-                                </Text>
-                            </View>
-
-                            <View className="w-1/2 p-3">
-                                <View className="flex-row items-center gap-1.5">
-                                    <IconFlame size={14} color="#D97706" />
-                                    <Text className="font-geist text-[11px] text-[#526071]">Current Streak</Text>
-                                </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="mt-1 font-geist-bold text-lg text-[#001428]"
-                                >
-                                    {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
-                                </Text>
-                            </View>
-
-                            <View className="w-1/2 p-3">
-                                <View className="flex-row items-center gap-1.5">
-                                    <IconAward size={14} color="#526071" />
-                                    <Text className="font-geist text-[11px] text-[#526071]">Best Streak</Text>
-                                </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="mt-1 font-geist-bold text-lg text-[#001428]"
-                                >
-                                    {longestStreak} {longestStreak === 1 ? 'day' : 'days'}
-                                </Text>
-                            </View>
-                        </View>
-                    </View>
-
-                    {/* 2. Quiz Score Trajectory Graph */}
-                    <View
-                        className="overflow-hidden rounded-2xl border border-[#E4E8EE] bg-white p-4 shadow-2xs"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="flex-row items-center justify-between mb-2">
-                            <View className="flex-1 pr-2">
-                                <View className="flex-row items-center gap-1.5">
-                                    <IconTrendingUp size={16} color="#001428" />
-                                    <Text className="font-geist-bold text-sm text-[#001428]">
-                                        Quiz Score Trajectory
+                                    <Text className="pb-0.5 font-geist-medium text-xs text-[#526071]">
+                                        {quizzesDone === 1 ? 'quiz' : 'quizzes'}
                                     </Text>
                                 </View>
-                                <Text className="mt-0.5 font-geist text-xs text-[#526071]">
-                                    {quizScoreTrend.length > 0
-                                        ? `Performance across your latest ${quizScoreTrend.length} quiz sessions`
-                                        : 'Complete quizzes to track your score trend'}
-                                </Text>
+                                <View className="flex-row items-end gap-1.5">
+                                    <Text
+                                        style={{ fontVariant: ['tabular-nums'] }}
+                                        className="font-geist-bold text-[22px] leading-7 tracking-tight text-[#0284C7]"
+                                    >
+                                        {avgScore}%
+                                    </Text>
+                                    <Text className="pb-0.5 font-geist-medium text-xs text-[#526071]">
+                                        avg score
+                                    </Text>
+                                </View>
                             </View>
 
-                            {quizScoreTrend.length > 0 && (
-                                <View className="rounded-full bg-blue-50 px-2.5 py-0.5 border border-blue-200">
-                                    <Text className="font-geist-bold text-xs text-blue-900">
-                                        {quizScoreTrend[quizScoreTrend.length - 1]}% Latest
-                                    </Text>
+                            {/* Thick Rounded Capsule Bars (Figma 24:93) */}
+                            {capsuleBars.length > 0 && (
+                                <View className="flex-row items-end justify-between gap-1.5 pt-2">
+                                    {capsuleBars.map((bar, idx) => {
+                                        const hasScore = bar.score !== null;
+                                        const palette = hasScore
+                                            ? BAR_STYLES[idx % BAR_STYLES.length]
+                                            : { bg: '#DCEEFB', text: '#64748B' };
+                                        const clamped = hasScore ? Math.max(0, Math.min(100, bar.score)) : 0;
+                                        const barHeight = hasScore
+                                            ? Math.max(46, Math.round((clamped / 100) * 124))
+                                            : 36;
+                                        const barWidth = period === 'weekly' ? 36 : 44;
+
+                                        return (
+                                            <View key={`${bar.label}-${idx}`} className="flex-1 items-center gap-1.5">
+                                                <View className="h-[126px] justify-end">
+                                                    <MotionBarGrow
+                                                        height={barHeight}
+                                                        delay={90 + idx * 55}
+                                                        style={{
+                                                            width: barWidth,
+                                                            backgroundColor: palette.bg,
+                                                            borderRadius: 999,
+                                                            alignItems: 'center',
+                                                            paddingTop: 10,
+                                                        }}
+                                                    >
+                                                        <Text
+                                                            style={{ color: palette.text, fontVariant: ['tabular-nums'] }}
+                                                            className="font-geist-semibold text-[11px]"
+                                                        >
+                                                            {hasScore ? bar.score : '—'}
+                                                        </Text>
+                                                    </MotionBarGrow>
+                                                </View>
+                                                <Text className="font-geist-semibold text-[11px] text-[#526071]">
+                                                    {bar.label}
+                                                </Text>
+                                            </View>
+                                        );
+                                    })}
                                 </View>
                             )}
-                        </View>
+                        </MotionEntrance>
 
-                        {/* Spline Graph Display */}
-                        {quizScoreTrend.length >= 2 ? (
-                            <View className="mt-3 items-center">
-                                <Svg width={chartWidth} height={chartHeight}>
-                                    <Defs>
-                                        <LinearGradient id="scoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                                            <Stop offset="0" stopColor="#001428" stopOpacity="0.22" />
-                                            <Stop offset="1" stopColor="#001428" stopOpacity="0.0" />
-                                        </LinearGradient>
-                                    </Defs>
-
-                                    {/* 60% Passing Threshold Line */}
-                                    <Path
-                                        d={`M ${padX} ${padY + innerH * 0.4} L ${chartWidth - padX} ${padY + innerH * 0.4}`}
-                                        stroke="#94A3B8"
-                                        strokeDasharray="4 4"
-                                        strokeWidth="1"
-                                    />
-
-                                    {/* Gradient Area Fill */}
-                                    <Path d={areaPath} fill="url(#scoreAreaGrad)" />
-
-                                    {/* Score Spline Curve */}
-                                    <Path
-                                        d={trendPath}
-                                        fill="none"
-                                        stroke="#001428"
-                                        strokeWidth="2.5"
-                                        strokeLinecap="round"
-                                    />
-
-                                    {/* Interactive Score Dots */}
-                                    {trendPoints.map((pt, idx) => (
-                                        <Circle
-                                            key={`pt-${idx}`}
-                                            cx={pt.x}
-                                            cy={pt.y}
-                                            r={4}
-                                            fill="#FFFFFF"
-                                            stroke="#001428"
-                                            strokeWidth="2"
-                                        />
-                                    ))}
-                                </Svg>
-
-                                {/* Benchmark Subtitle */}
-                                <View className="w-full flex-row items-center justify-between mt-2 px-1">
-                                    <Text className="font-geist text-[10px] text-[#94A3B8]">
-                                        Dashed line: 60% Passing Target
-                                    </Text>
-                                    <Text className="font-geist-medium text-[10px] text-[#526071]">
-                                        {trendPoints.length} Completed Sessions
-                                    </Text>
-                                </View>
-                            </View>
-                        ) : (
-                            <View className="mt-3 rounded-xl border border-dashed border-[#E4E8EE] bg-[#F8F8FF] p-4 items-center justify-center">
-                                <IconTrendingUp size={28} color="#94A3B8" />
-                                <Text className="mt-2 font-geist-semibold text-xs text-[#001428]">
-                                    {quizScoreTrend.length === 1
-                                        ? `First Quiz Score: ${quizScoreTrend[0]}%`
-                                        : 'Score Trend Pending'}
-                                </Text>
-                                <Text className="mt-1 text-center font-geist text-[11px] text-[#526071]">
-                                    {quizScoreTrend.length === 1
-                                        ? 'Complete 1 more quiz to see your progress curve.'
-                                        : 'Complete quizzes to track how your scores change over time.'}
-                                </Text>
-                                <Pressable
-                                    onPress={() => router.push('/(main)/quizzes/create')}
-                                    className="mt-3 rounded-xl bg-[#001428] px-4 py-2 active:opacity-85"
-                                    style={{ borderCurve: 'continuous' }}
-                                >
-                                    <Text className="font-geist-medium text-xs text-white">
-                                        Start Quiz
-                                    </Text>
-                                </Pressable>
-                            </View>
-                        )}
-                    </View>
-
-                    {/* 4. Strengths & Weaknesses Diagnostics */}
-                    <View className="gap-3">
-                        <Text className="font-geist-bold text-sm text-[#001428]">
-                            Diagnostic Highlights
-                        </Text>
-
-                        {hasSparseData && (
-                            <View
-                                className="flex-row items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5"
-                                style={{ borderCurve: 'continuous' }}
-                            >
-                                <IconInfoCircle size={16} color="#2563EB" style={{ marginTop: 1 }} />
-                                <Text className="flex-1 font-geist text-xs leading-4 text-blue-900">
-                                    Topics need at least 5 answered questions before accuracy estimates appear.
-                                </Text>
-                            </View>
-                        )}
-
-                        {/* Strengths Card */}
-                        <View
-                            className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 shadow-2xs"
-                            style={{ borderCurve: 'continuous' }}
+                        {/* Subject Mastery Score Sheet (Figma 24:114) */}
+                        <MotionEntrance
+                            delay={140}
+                            duration={380}
+                            offsetY={14}
+                            className="gap-2.5 rounded-[28px] border border-[#E2E8F0] bg-white p-4"
+                            style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
                         >
-                            <View className="flex-row items-center gap-2">
-                                <IconCircleCheck size={18} color="#059669" strokeWidth={2.5} />
-                                <Text className="font-geist-bold text-sm text-emerald-950">
-                                    Strengths (≥80%)
+                            <View className="flex-row items-center justify-between px-1 pb-0.5">
+                                <Text className="font-geist-semibold text-[15px] tracking-tight text-[#001428]">
+                                    Subject Mastery
+                                </Text>
+                                <Text className="font-geist-semibold text-[11px] text-[#94A3B8]">
+                                    All {sortedSubjects.length} {sortedSubjects.length === 1 ? 'subject' : 'subjects'}
                                 </Text>
                             </View>
 
-                            {strengths.length > 0 ? (
-                                <View className="mt-3 gap-2">
-                                    {strengths.map(topic => (
-                                        <View
-                                            key={topic.topicId}
-                                            className="flex-row items-center justify-between rounded-xl border border-emerald-200 bg-white p-2.5"
-                                            style={{ borderCurve: 'continuous' }}
-                                        >
-                                            <View className="flex-1 pr-2">
-                                                <Text className="font-geist-semibold text-xs text-[#001428]" numberOfLines={1}>
-                                                    {topic.topicName}
-                                                </Text>
-                                                <Text className="font-geist text-[10px] text-[#526071]">
-                                                    {topic.subjectName} • {topic.sampleCount} questions
-                                                </Text>
-                                            </View>
-                                            <View className="rounded-full bg-emerald-100 px-2 py-0.5">
-                                                <Text
-                                                    style={{ fontVariant: ['tabular-nums'] }}
-                                                    className="font-geist-bold text-xs text-emerald-900"
-                                                >
-                                                    {topic.accuracy}%
-                                                </Text>
-                                            </View>
-                                        </View>
-                                    ))}
+                            {sortedSubjects.length === 0 ? (
+                                <View className="items-center py-6">
+                                    <Text className="font-geist-medium text-xs text-[#526071]">
+                                        Complete more quizzes to break down mastery per subject.
+                                    </Text>
                                 </View>
                             ) : (
-                                <View className="mt-3 rounded-xl border border-emerald-200/80 bg-white/70 p-3">
-                                    <Text className="font-geist text-xs text-emerald-900 leading-relaxed">
-                                        No topics evaluated at 80% accuracy yet. Topics you master during practice quizzes will appear here.
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-
-                        {/* Weaknesses Card */}
-                        <View
-                            className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-2xs"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="flex-row items-center gap-2">
-                                <IconBulb size={18} color="#D97706" strokeWidth={2} />
-                                <Text className="font-geist-bold text-sm text-amber-950">
-                                    Focus Areas (&lt;60%)
-                                </Text>
-                            </View>
-
-                            {weaknesses.length > 0 ? (
-                                <View className="mt-3 gap-2">
-                                    {weaknesses.map(topic => (
-                                        <View
-                                            key={topic.topicId}
-                                            className="flex-row items-center justify-between rounded-xl border border-amber-200 bg-white p-2.5"
-                                            style={{ borderCurve: 'continuous' }}
-                                        >
-                                            <View className="flex-1 pr-2">
-                                                <Text className="font-geist-semibold text-xs text-[#001428]" numberOfLines={1}>
-                                                    {topic.topicName}
-                                                </Text>
-                                                <Text className="font-geist text-[10px] text-[#526071]">
-                                                    {topic.subjectName} • {topic.sampleCount} questions
-                                                </Text>
-                                            </View>
-                                            <View className="rounded-full bg-amber-100 px-2 py-0.5">
-                                                <Text
-                                                    style={{ fontVariant: ['tabular-nums'] }}
-                                                    className="font-geist-bold text-xs text-amber-900"
-                                                >
-                                                    {topic.accuracy}%
-                                                </Text>
-                                            </View>
-                                        </View>
-                                    ))}
-                                </View>
-                            ) : (
-                                <View className="mt-3 rounded-xl border border-amber-200/80 bg-white/70 p-3">
-                                    <Text className="font-geist text-xs text-amber-950 leading-relaxed">
-                                        No evaluated topics are currently below 60%. Keep up consistent practice to maintain strong accuracy.
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                    </View>
-
-                    {/* 5. Topic Practice Estimates */}
-                    <View className="gap-2.5">
-                        <View>
-                            <Text className="font-geist-bold text-sm text-[#001428]">
-                                Topic Practice Estimates
-                            </Text>
-                            <Text className="font-geist text-xs text-[#526071]">
-                                Percentage correct across the latest 20 first-submission answers per topic.
-                            </Text>
-                        </View>
-
-                        {estimates.length > 0 ? (
-                            <View className="gap-2">
-                                {estimates.map(item => {
-                                    const isEligible = item.eligible;
-                                    const itemAcc = item.accuracy;
-                                    const statusLabel = !isEligible
-                                        ? 'Insufficient Data (<5)'
-                                        : itemAcc >= 80
-                                        ? 'Mastered'
-                                        : itemAcc >= 60
-                                        ? 'Proficient'
-                                        : 'Needs Practice';
-
-                                    const badgeStyle = !isEligible
-                                        ? 'bg-slate-100 text-slate-700 border-slate-200'
-                                        : itemAcc >= 80
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                        : itemAcc >= 60
-                                        ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                        : 'bg-amber-50 text-amber-900 border-amber-200';
-
-                                    const progressColor = !isEligible
-                                        ? 'bg-slate-300'
-                                        : itemAcc >= 80
-                                        ? 'bg-emerald-500'
-                                        : itemAcc >= 60
-                                        ? 'bg-blue-500'
-                                        : 'bg-amber-500';
+                                sortedSubjects.map((item, idx) => {
+                                    const pct = Math.max(0, Math.min(100, Math.round(item.accuracy ?? 0)));
+                                    const isWeakest =
+                                        sortedSubjects.length > 1 && idx === sortedSubjects.length - 1 && pct < 75;
+                                    const palette = isWeakest
+                                        ? WEAK_PILL
+                                        : MASTERY_PILLS[idx % MASTERY_PILLS.length];
+                                    const scoreOutOfTen = Math.round(pct / 10);
 
                                     return (
-                                        <View
-                                            key={item.topicId}
-                                            className="rounded-2xl border border-[#E4E8EE] bg-white p-3.5 shadow-2xs"
-                                            style={{ borderCurve: 'continuous' }}
+                                        <MotionEntrance
+                                            key={item.topicId || idx}
+                                            delay={180 + Math.min(idx, 8) * 65}
+                                            duration={340}
+                                            offsetY={10}
                                         >
-                                            <View className="flex-row items-start justify-between gap-2">
-                                                <View className="flex-1">
-                                                    <Text className="font-geist-semibold text-xs text-[#001428]" numberOfLines={1}>
-                                                        {item.topicName}
-                                                    </Text>
-                                                    <Text className="font-geist text-[11px] text-[#526071]">
-                                                        {item.subjectName}
-                                                    </Text>
-                                                </View>
-
-                                                <View className={`rounded-full border px-2 py-0.5 ${badgeStyle}`}>
-                                                    <Text className="font-geist-semibold text-[10px]">
-                                                        {statusLabel}
-                                                    </Text>
-                                                </View>
-                                            </View>
-
-                                            <View className="mt-3 gap-1">
-                                                <View className="h-2 w-full overflow-hidden rounded-full bg-[#F1F4F8]">
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`${item.topicName}, ${pct} percent mastery. Tap to practice.`}
+                                                onPress={() => {
+                                                    if (item.topicId) {
+                                                        router.push({
+                                                            pathname: '/(main)/quizzes/create',
+                                                            params: { sourceKind: 'topic', topicId: item.topicId },
+                                                        });
+                                                    }
+                                                }}
+                                                className="active:opacity-90"
+                                            >
+                                                <View
+                                                    style={{ backgroundColor: palette.rowBg, borderRadius: 999 }}
+                                                    className="flex-row items-center justify-between gap-3 py-2.5 pl-2.5 pr-3.5"
+                                                >
                                                     <View
-                                                        className={`h-full ${progressColor}`}
-                                                        style={{ width: `${isEligible ? itemAcc : (item.sampleCount / 5) * 100}%` }}
-                                                    />
-                                                </View>
-                                                <View className="flex-row items-center justify-between">
-                                                    <Text className="font-geist text-[10px] text-[#526071]">
-                                                        {isEligible
-                                                            ? `${item.correctCount}/${item.sampleCount} correct`
-                                                            : `${item.sampleCount} of 5 minimum answers`}
-                                                    </Text>
+                                                        style={{ backgroundColor: palette.badgeBg }}
+                                                        className="h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                                                    >
+                                                        <Text
+                                                            style={{ fontVariant: ['tabular-nums'] }}
+                                                            className="font-geist-medium text-xs text-white"
+                                                        >
+                                                            {idx + 1}
+                                                        </Text>
+                                                    </View>
+
+                                                    <View className="min-w-0 flex-1 gap-1.5">
+                                                        <Text
+                                                            numberOfLines={1}
+                                                            className="font-geist-medium text-xs text-[#001428]"
+                                                        >
+                                                            {item.topicName}
+                                                            {isWeakest ? ' (Weakest)' : ''}
+                                                        </Text>
+                                                        <View className="h-[5px] w-full overflow-hidden rounded-full bg-white/85">
+                                                            <MotionProgressBar
+                                                                percent={pct}
+                                                                delay={240 + Math.min(idx, 8) * 65}
+                                                                trackClassName="h-full w-full bg-transparent"
+                                                                fillStyle={{
+                                                                    height: '100%',
+                                                                    borderRadius: 999,
+                                                                    backgroundColor: palette.fillBg,
+                                                                }}
+                                                            />
+                                                        </View>
+                                                    </View>
+
                                                     <Text
                                                         style={{ fontVariant: ['tabular-nums'] }}
-                                                        className="font-geist-bold text-xs text-[#001428]"
+                                                        className="font-geist-semibold text-[15px] text-[#001428]"
                                                     >
-                                                        {isEligible ? `${itemAcc}%` : 'Pending Data'}
+                                                        {scoreOutOfTen}/10
                                                     </Text>
                                                 </View>
-                                            </View>
-                                        </View>
+                                            </Pressable>
+                                        </MotionEntrance>
                                     );
-                                })}
-                            </View>
-                        ) : (
-                            <View className="rounded-2xl border border-dashed border-[#E4E8EE] bg-white p-5 items-center justify-center">
-                                <Text className="font-geist text-xs text-[#526071]">
-                                    No topic data yet. Complete quizzes to track accuracy by topic.
-                                </Text>
-                            </View>
-                        )}
-                    </View>
-
-                    {/* Curriculum Disclaimer */}
-                    <View
-                        className="rounded-2xl border border-slate-200 bg-[#F1F4F8]/70 p-4"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="flex-row items-center gap-1.5">
-                            <IconInfoCircle size={15} color="#475569" />
-                            <Text className="font-geist-semibold text-xs text-slate-800">
-                                Independent Self-Review Notice
-                            </Text>
-                        </View>
-                        <Text className="mt-1.5 font-geist text-[11px] leading-4 text-[#526071]">
-                            {report?.disclaimer ||
-                                'Subject mastery estimates are practice indicators based on your self-study activity. They do not certify official PSU curriculum examination readiness or course grade equivalency.'}
-                        </Text>
-                    </View>
-                </ScrollView>
-            )}
+                                })
+                            )}
+                        </MotionEntrance>
+                    </>
+                )}
+            </ScrollView>
         </SafeAreaView>
     );
 }

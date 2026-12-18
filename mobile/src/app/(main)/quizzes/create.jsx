@@ -2,32 +2,51 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import IconArrowLeft from '@tabler/icons-react-native/IconArrowLeft';
-import IconSparkles from '@tabler/icons-react-native/IconSparkles';
+import IconCheck from '@tabler/icons-react-native/IconCheck';
+import MaterialScreenHeader from '@/components/MaterialScreenHeader';
 import SourcePicker from '@/components/source-picker';
 import { listMaterials, getMaterialLabels } from '@/lib/materials';
 import { createQuizGeneration, getQuizGeneration, startQuizSession } from '@/lib/quizzes';
+import { APPLE_CARD_STYLE, CYAN_GLOW_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { MotionEntrance } from '@/components/motion-primitives';
+
+const MODALITIES = [
+    {
+        id: 'coding_syntax',
+        title: 'Coding Syntax',
+        desc: 'Read & debug IT code snippets with 4 choices',
+        badge: null,
+    },
+    {
+        id: 'conceptual',
+        title: 'Multiple Choice',
+        desc: 'Conceptual & scenario-based 4-option questions',
+        badge: { label: '4 Options', bg: 'bg-[#D4F2FE]', text: 'text-[#0284C7]' },
+    },
+    {
+        id: 'true_false',
+        title: 'True or False',
+        desc: 'Fast-paced technical fact verification',
+        badge: { label: '2 Options', bg: 'bg-[#FEF3C7]', text: 'text-[#B45309]' },
+    },
+];
 
 export default function CreateQuizPage() {
     const router = useRouter();
     const params = useLocalSearchParams();
 
-    // Source state
     const [sourceKind, setSourceKind] = useState(params.sourceKind === 'topic' ? 'topic' : 'module');
     const [materialId, setMaterialId] = useState(params.materialId || null);
     const [topicId, setTopicId] = useState(params.topicId || null);
 
-    // Options state
     const [questionType, setQuestionType] = useState('conceptual');
-    const [questionCount, setQuestionCount] = useState(params.questionCount ? Number(params.questionCount) : 5);
-    const [startingDifficulty, setStartingDifficulty] = useState(params.startingDifficulty || 'easy');
+    const [questionCount, setQuestionCount] = useState(params.questionCount ? Number(params.questionCount) : 10);
+    const [startingDifficulty, setStartingDifficulty] = useState(params.startingDifficulty || 'medium');
 
-    // Data state
     const [materials, setMaterials] = useState([]);
     const [labels, setLabels] = useState({ subjects: [], topics: [] });
     const [loadingData, setLoadingData] = useState(true);
 
-    // Generation state
     const [generating, setGenerating] = useState(false);
     const [genStatusText, setGenStatusText] = useState('');
     const [error, setError] = useState(null);
@@ -115,9 +134,8 @@ export default function CreateQuizPage() {
             const generationId = genRes.generation?.id;
             if (!generationId) throw new Error('Unable to start quiz generation.');
 
-            // Poll generation status
             let attempts = 0;
-            const maxAttempts = 30; // 60s max
+            const maxAttempts = 30;
             let quizId = null;
 
             setGenStatusText('Generating questions and answers…');
@@ -170,7 +188,6 @@ export default function CreateQuizPage() {
 
             if (!sessionId) throw new Error('Unable to open quiz session.');
 
-            // Navigate to active quiz
             router.replace(`/(main)/quizzes/${sessionId}`);
         } catch (err) {
             const retry = err.retryAfter ? Math.ceil(Number(err.retryAfter)) : 0;
@@ -185,81 +202,101 @@ export default function CreateQuizPage() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right']}>
-            {/* Header */}
-            <View className="flex-row items-center border-b border-[#E4E8EE] bg-white px-4 py-3">
-                <Pressable
-                    disabled={generating}
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back"
-                    onPress={() => router.back()}
-                    className="mr-3 h-10 w-10 items-center justify-center rounded-full active:bg-[#F1F4F8]"
-                >
-                    <IconArrowLeft size={22} color="#001428" />
-                </Pressable>
-                <Text className="font-geist-semibold text-lg text-[#001428]">Create Quiz</Text>
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right', 'bottom']}>
+            <GlassBackdrop />
+            <View style={{ zIndex: 1 }}>
+                <MaterialScreenHeader title="AI Quiz Generator" onBack={() => { if (!generating) router.back(); }} />
             </View>
 
-            <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: 40 }}>
-                {/* Source Selection */}
-                <SourcePicker
-                    sourceKind={sourceKind}
-                    onSelectKind={k => {
-                        setSourceKind(k);
-                        setError(null);
-                    }}
-                    selectedMaterialId={materialId}
-                    onSelectMaterial={setMaterialId}
-                    selectedTopicId={topicId}
-                    onSelectTopic={setTopicId}
-                    materials={materials}
-                    labels={labels}
-                    onLabelsChange={setLabels}
-                    loading={loadingData}
-                />
+            <ScrollView
+                style={{ flex: 1, zIndex: 1 }}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 10, gap: 16, paddingBottom: 28 }}
+            >
+                {/* Study Source (Figma 12:23) */}
+                <MotionEntrance delay={40} duration={340} offsetY={12}>
+                    <SourcePicker
+                        sourceKind={sourceKind}
+                        onSelectKind={k => {
+                            setSourceKind(k);
+                            setError(null);
+                        }}
+                        selectedMaterialId={materialId}
+                        onSelectMaterial={setMaterialId}
+                        selectedTopicId={topicId}
+                        onSelectTopic={setTopicId}
+                        materials={materials}
+                        labels={labels}
+                        onLabelsChange={setLabels}
+                        loading={loadingData}
+                    />
+                </MotionEntrance>
 
-                {/* Question Modality */}
+                {/* Question Modality (Figma 12:34..60) */}
                 <View className="gap-2.5">
-                    <Text className="font-geist-medium text-xs uppercase tracking-wider text-[#526071]">
-                        Question Type
+                    <Text className="font-geist-semibold text-[15px] tracking-tight text-[#001428]">
+                        Question Modality
                     </Text>
-                    <View className="gap-2">
-                        {[
-                            { id: 'conceptual', title: 'Multiple Choice', desc: 'Pick the right answer from 4 choices.' },
-                            { id: 'true_false', title: 'True or False', desc: 'Decide if each statement is true or false.' },
-                            { id: 'coding_syntax', title: 'Coding Syntax', desc: 'Find the code output or spot the bug.' },
-                        ].map(m => {
+                    <View className="gap-2.5">
+                        {MODALITIES.map((m, idx) => {
                             const selected = questionType === m.id;
                             return (
-                                <Pressable
-                                    key={m.id}
-                                    disabled={generating}
-                                    onPress={() => setQuestionType(m.id)}
-                                    className={`rounded-2xl border p-4 ${
-                                        selected
-                                            ? 'border-[#001428] bg-[#F1F4F8]'
-                                            : 'border-[#E4E8EE] bg-white active:bg-[#F1F4F8]'
-                                    }`}
-                                    style={{ borderCurve: 'continuous' }}
-                                >
-                                    <Text className="font-geist-semibold text-sm text-[#001428]">
-                                        {m.title}
-                                    </Text>
-                                    <Text className="mt-0.5 font-geist text-xs leading-4 text-[#526071]">
-                                        {m.desc}
-                                    </Text>
-                                </Pressable>
+                                <MotionEntrance key={m.id} delay={90 + idx * 55} duration={340} offsetY={12}>
+                                    <Pressable
+                                        disabled={generating}
+                                        onPress={() => setQuestionType(m.id)}
+                                        style={[
+                                            {
+                                                borderCurve: 'continuous',
+                                                borderWidth: selected ? 1.8 : 1,
+                                                borderColor: selected ? '#0BB5F4' : '#E2E8F0',
+                                            },
+                                            APPLE_CARD_STYLE,
+                                        ]}
+                                        className={`flex-row items-center justify-between rounded-[20px] px-4 py-3.5 ${
+                                            selected ? 'bg-[#EFF9FF]' : 'bg-white active:bg-[#F6F8FC]'
+                                        }`}
+                                    >
+                                        <View className="min-w-0 flex-1 gap-1 pr-3">
+                                            <View className="flex-row items-center gap-2">
+                                                <Text className="font-geist-semibold text-[15px] text-[#001428]">
+                                                    {m.title}
+                                                </Text>
+                                                {m.badge && (
+                                                    <View className={`rounded-full px-2 py-0.5 ${m.badge.bg}`}>
+                                                        <Text className={`font-geist-semibold text-[11px] ${m.badge.text}`}>
+                                                            {m.badge.label}
+                                                        </Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <Text className="font-geist-semibold text-[11px] text-[#526071]">
+                                                {m.desc}
+                                            </Text>
+                                        </View>
+
+                                        <View
+                                            className={`h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] ${
+                                                selected
+                                                    ? 'border-[#0BB5F4] bg-[#0BB5F4]'
+                                                    : 'border-[#E2E8F0] bg-white'
+                                            }`}
+                                        >
+                                            {selected && <IconCheck size={12} color="#FFFFFF" strokeWidth={2.8} />}
+                                        </View>
+                                    </Pressable>
+                                </MotionEntrance>
                             );
                         })}
                     </View>
                 </View>
 
-                {/* Question Count */}
-                <View className="gap-2.5">
-                    <Text className="font-geist-medium text-xs uppercase tracking-wider text-[#526071]">
+                {/* Question Count (Figma 12:61..68) */}
+                <MotionEntrance delay={240} duration={340} offsetY={12} className="gap-2.5">
+                    <Text className="font-geist-semibold text-[15px] tracking-tight text-[#001428]">
                         Question Count
                     </Text>
-                    <View className="flex-row gap-3">
+                    <View className="flex-row gap-2.5">
                         {[5, 10, 20].map(cnt => {
                             const selected = questionCount === cnt;
                             return (
@@ -267,28 +304,41 @@ export default function CreateQuizPage() {
                                     key={cnt}
                                     disabled={generating}
                                     onPress={() => setQuestionCount(cnt)}
-                                    className={`flex-1 items-center justify-center rounded-2xl border py-3.5 ${
+                                    className={`flex-1 items-center justify-center rounded-[18px] py-3 ${
                                         selected
-                                            ? 'border-[#001428] bg-[#F1F4F8]'
-                                            : 'border-[#E4E8EE] bg-white active:bg-[#F1F4F8]'
+                                            ? 'bg-[#001428]'
+                                            : 'border border-[#E2E8F0] bg-white active:bg-[#F6F8FC]'
                                     }`}
                                     style={{ borderCurve: 'continuous' }}
                                 >
-                                    <Text className="font-geist-bold text-base text-[#001428]">
-                                        {cnt}
+                                    <Text
+                                        style={{ fontVariant: ['tabular-nums'] }}
+                                        className={`font-geist-medium text-xs ${selected ? 'text-white' : 'text-[#526071]'}`}
+                                    >
+                                        {cnt} Questions
                                     </Text>
-                                    <Text className="font-geist text-xs text-[#526071]">Questions</Text>
                                 </Pressable>
                             );
                         })}
                     </View>
-                </View>
+                </MotionEntrance>
 
-                {/* Difficulty Level */}
-                <View className="gap-2.5">
-                    <Text className="font-geist-medium text-xs uppercase tracking-wider text-[#526071]">
-                        Difficulty Level
-                    </Text>
+                {/* Adaptive Difficulty Card (Figma 12:69) */}
+                <MotionEntrance
+                    delay={300}
+                    duration={340}
+                    offsetY={12}
+                    className="gap-3 rounded-[20px] border border-[#E2E8F0] bg-white px-4 py-3.5"
+                    style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                >
+                    <View className="gap-0.5">
+                        <Text className="font-geist-medium text-sm text-[#001428]">
+                            Adaptive Difficulty
+                        </Text>
+                        <Text className="font-geist-semibold text-[11px] text-[#526071]">
+                            Scales question rigor from your chosen starting level
+                        </Text>
+                    </View>
                     <View className="flex-row gap-2">
                         {['easy', 'medium', 'hard'].map(diff => {
                             const selected = startingDifficulty === diff;
@@ -297,62 +347,52 @@ export default function CreateQuizPage() {
                                     key={diff}
                                     disabled={generating}
                                     onPress={() => setStartingDifficulty(diff)}
-                                    className={`flex-1 items-center justify-center rounded-2xl border py-3 capitalize ${
-                                        selected
-                                            ? 'border-[#001428] bg-[#F1F4F8]'
-                                            : 'border-[#E4E8EE] bg-white active:bg-[#F1F4F8]'
+                                    className={`flex-1 items-center justify-center rounded-full py-2 ${
+                                        selected ? 'bg-[#001428]' : 'bg-[#EEF2F7]'
                                     }`}
-                                    style={{ borderCurve: 'continuous' }}
                                 >
-                                    <Text className="font-geist-medium text-sm text-[#001428]">
+                                    <Text className={`font-geist-semibold text-xs capitalize ${selected ? 'text-white' : 'text-[#526071]'}`}>
                                         {diff}
                                     </Text>
                                 </Pressable>
                             );
                         })}
                     </View>
-                </View>
+                </MotionEntrance>
 
-                {/* Error Banner */}
                 {error && (
-                    <View className={`rounded-2xl border ${cooldownSeconds > 0 ? 'border-[#001428] bg-[#F1F4F8]' : 'border-[#DC2626] bg-white'} p-4`}>
-                        <Text className={`font-geist text-sm ${cooldownSeconds > 0 ? 'font-geist-medium text-[#001428]' : 'text-[#DC2626]'}`}>{error}</Text>
+                    <View className={`rounded-[20px] border ${cooldownSeconds > 0 ? 'border-[#0BB5F4] bg-[#EFF9FF]' : 'border-rose-200 bg-[#FFE4E6]'} p-4`}>
+                        <Text className={`font-geist-medium text-xs ${cooldownSeconds > 0 ? 'text-[#001428]' : 'text-[#BE123C]'}`}>{error}</Text>
                     </View>
                 )}
-
-                {/* Generate Action Button */}
-                <View className="pt-2">
-                    {generating ? (
-                        <View className="items-center justify-center gap-3 rounded-2xl border border-[#001428] bg-[#F1F4F8] p-5">
-                            <ActivityIndicator size="small" color="#001428" />
-                            <Text className="text-center font-geist-medium text-sm text-[#001428]">
-                                {genStatusText}
-                            </Text>
-                        </View>
-                    ) : (
-                        <Pressable
-                            disabled={cooldownSeconds > 0}
-                            accessibilityRole="button"
-                            accessibilityLabel={cooldownSeconds > 0 ? `Wait ${cooldownSeconds} seconds before generating` : 'Generate Quiz'}
-                            onPress={handleGenerate}
-                            style={({ pressed }) => [
-                                {
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed && cooldownSeconds <= 0 ? 0.97 : 1 }],
-                                },
-                            ]}
-                            className={`flex-row items-center justify-center gap-2 rounded-2xl py-4 shadow-sm ${
-                                cooldownSeconds > 0 ? 'bg-[#8C9BAE]' : 'bg-[#001428] active:opacity-90'
-                            }`}
-                        >
-                            <IconSparkles size={20} color="white" />
-                            <Text className="font-geist-semibold text-base text-white">
-                                {cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s` : 'Generate Quiz'}
-                            </Text>
-                        </Pressable>
-                    )}
-                </View>
             </ScrollView>
+
+            {/* Bottom Sticky Electric Cyan Pill CTA (Figma 12:75) */}
+            <View style={{ zIndex: 2 }} className="border-t border-[#E2E8F0]/80 bg-[#F6F8FC]/95 px-6 py-4">
+                {generating ? (
+                    <View className="min-h-[52px] flex-row items-center justify-center gap-2.5 rounded-full border border-[#0BB5F4]/40 bg-[#EFF9FF] px-5">
+                        <ActivityIndicator size="small" color="#0BB5F4" />
+                        <Text className="font-geist-semibold text-sm text-[#001428]">
+                            {genStatusText}
+                        </Text>
+                    </View>
+                ) : (
+                    <Pressable
+                        disabled={cooldownSeconds > 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={cooldownSeconds > 0 ? `Wait ${cooldownSeconds} seconds before generating` : `Generate ${questionCount}-Item Quiz`}
+                        onPress={handleGenerate}
+                        style={cooldownSeconds <= 0 ? CYAN_GLOW_STYLE : undefined}
+                        className={`min-h-[52px] items-center justify-center rounded-full ${
+                            cooldownSeconds > 0 ? 'bg-[#94A3B8]' : 'bg-[#0BB5F4] active:opacity-90'
+                        }`}
+                    >
+                        <Text className="font-geist-semibold text-[15px] text-white">
+                            {cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s` : `Generate ${questionCount}-Item Quiz`}
+                        </Text>
+                    </Pressable>
+                )}
+            </View>
         </SafeAreaView>
     );
 }

@@ -4,7 +4,7 @@
     "slug": "RebyuIT",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/logo/logo-with-name-white-background.png",
+    "icon": "./assets/logo/mascot-icon-1024.png",
     "backgroundColor": "#F8F9FB",
     "userInterfaceStyle": "light",
     "scheme": "ai-reviewer",
@@ -17,13 +17,13 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#36454F",
-        "foregroundImage": "./assets/logo/logo-symbol-white-background-1024.png"
+        "backgroundColor": "#EADDCC",
+        "foregroundImage": "./assets/logo/mascot-icon-1024.png"
       },
       "package": "com.anonymous.RebyuIT"
     },
     "web": {
-      "favicon": "./assets/logo/logo-symbol-white-background-1024.png"
+      "favicon": "./assets/logo/mascot-icon-1024.png"
     },
     "plugins": [
       "expo-router",

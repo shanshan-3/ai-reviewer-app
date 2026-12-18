@@ -19,6 +19,8 @@ import FormField from "@/components/FormField";
 import PasswordStrength from "@/components/PasswordStrength";
 import AuthButton from "@/components/AuthButton";
 import AuthMessage from "@/components/AuthMessage";
+import { APPLE_CARD_STYLE, GlassBackdrop } from "@/components/glass-surface";
+import { MotionEntrance } from "@/components/motion-primitives";
 import { authStorage, supabase } from "@/lib/supabase";
 
 export default function RegisterPage() {
@@ -121,8 +123,9 @@ export default function RegisterPage() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-background">
-            <View className="flex-1">
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]">
+            <GlassBackdrop />
+            <View style={{ flex: 1, zIndex: 1 }}>
                 <ScrollView
                     ref={scrollView}
                     className="flex-1"
@@ -132,146 +135,166 @@ export default function RegisterPage() {
                     contentContainerStyle={{
                         flexGrow: 1,
                         padding: 24,
-                        paddingTop: 32,
+                        paddingTop: 18,
                     }}
                     keyboardShouldPersistTaps="handled"
                 >
                     <View className="w-full max-w-sm self-center">
+                        <View className="flex-row items-center justify-between">
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Go back"
+                                onPress={() => router.back()}
+                                style={APPLE_CARD_STYLE}
+                                className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-70"
+                            >
+                                <IconArrowLeft
+                                    style={{ minHeight: 18 * fontScale, minWidth: 18 * fontScale }}
+                                    size={18}
+                                    color="#001428"
+                                />
+                            </Pressable>
+                            <Text className="font-geist-semibold text-[18px] tracking-tight text-[#001428]">
+                                Create Account
+                            </Text>
+                            <View className="h-10 w-10" />
+                        </View>
 
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Go back"
-                            onPress={() => router.back()}
-                            className="min-h-12 min-w-12 self-start items-center justify-center rounded-lg active:opacity-70 focus:bg-secondary"
-                        >
-                            <IconArrowLeft
-                                style={{ minHeight: 24 * fontScale, minWidth: 24 * fontScale }}
-                                size={24}
-                            />
-                        </Pressable>
+                        <MotionEntrance delay={40} duration={340} offsetY={10}>
+                            <Text
+                                accessibilityRole="header"
+                                className="font-geist-bold mt-5 text-[22px] leading-7 tracking-tight text-[#001428]"
+                            >
+                                Create your account
+                            </Text>
+                            <Text
+                                className="font-geist mt-1.5 text-sm leading-5 text-[#526071]"
+                            >
+                                Set up your profile to start reviewing, practicing, and tracking your progress.
+                            </Text>
+                        </MotionEntrance>
 
-                        <Text
-                            accessibilityRole="header"
-                            className="font-geist-bold mt-4 text-3xl leading-9 text-foreground"
-                        >
-                            Create your account
-                        </Text>
-                        <Text
-                            className="font-geist mt-3 text-base leading-6 text-muted-foreground"
-                        >
-                            Set up your profile to start reviewing, practicing, and tracking your progress.
-                        </Text>
-
-                        <FormField
-                            ref={fullNameInput}
-                            containerClassName="mt-6"
-                            label="Full Name"
-                            labelId="full-name-label"
-                            icon={IconUser}
-                            error={errors.fullName}
-                            onFocus={handleInputFocus}
-                            onBlur={() => {
-                                setInputFocused(false);
-                                setFullName((prev) => prev.trim());
-                            }}
-                            autoCapitalize="words"
-                            autoComplete="name"
-                            textContentType="name"
-                            autoCorrect={false}
-                            returnKeyType="next"
-                            submitBehavior="submit"
-                            onSubmitEditing={() => emailInput.current?.focus()}
-                            placeholder="Enter your full name"
-                            value={fullName}
-                            onChangeText={(value) => {
-                                setFullName(value);
-                                setMessage("");
-                            }}
-                        />
-
-                        <FormField
-                            ref={emailInput}
-                            containerClassName="mt-5"
-                            label="Email"
-                            labelId="email-label"
-                            icon={IconMail}
-                            error={errors.email}
-                            onFocus={handleInputFocus}
-                            onBlur={() => {
-                                setInputFocused(false);
-                                setEmail((prev) => prev.trim().toLowerCase());
-                            }}
-                            autoCapitalize="none"
-                            autoComplete="email"
-                            textContentType="emailAddress"
-                            autoCorrect={false}
-                            keyboardType="email-address"
-                            returnKeyType="next"
-                            submitBehavior="submit"
-                            onSubmitEditing={() => passwordInput.current?.focus()}
-                            placeholder="Enter your email"
-                            value={email}
-                            onChangeText={(value) => {
-                                setEmail(value);
-                                setMessage("");
-                            }}
-                        />
-
-                        <View
-                            ref={passwordSection}
-                            collapsable={false}
-                            onLayout={scrollToFocusedInput}
+                        <MotionEntrance
+                            delay={130}
+                            duration={420}
+                            offsetY={16}
+                            scaleFrom={0.97}
+                            className="mt-6 rounded-[28px] border border-[#E2E8F0]/90 bg-white p-5"
+                            style={[{ borderCurve: "continuous" }, APPLE_CARD_STYLE]}
                         >
                             <FormField
-                                ref={passwordInput}
-                                containerClassName="mt-5"
-                                label="Password"
-                                labelId="password-label"
-                                icon={IconLock}
-                                error={errors.password}
-                                isPassword
-                                showPassword={showPassword}
-                                onTogglePassword={() => setShowPassword(!showPassword)}
+                                ref={fullNameInput}
+                                label="Full Name"
+                                labelId="full-name-label"
+                                icon={IconUser}
+                                error={errors.fullName}
                                 onFocus={handleInputFocus}
-                                onBlur={() => setInputFocused(false)}
-                                autoCapitalize="none"
-                                autoComplete="new-password"
-                                textContentType="newPassword"
+                                onBlur={() => {
+                                    setInputFocused(false);
+                                    setFullName((prev) => prev.trim());
+                                }}
+                                autoCapitalize="words"
+                                autoComplete="name"
+                                textContentType="name"
                                 autoCorrect={false}
-                                returnKeyType="done"
-                                onSubmitEditing={handleSubmit}
-                                placeholder="Enter your password"
-                                value={password}
+                                returnKeyType="next"
+                                submitBehavior="submit"
+                                onSubmitEditing={() => emailInput.current?.focus()}
+                                placeholder="Enter your full name"
+                                value={fullName}
                                 onChangeText={(value) => {
-                                    setPassword(value);
+                                    setFullName(value);
                                     setMessage("");
                                 }}
                             />
-                            <PasswordStrength password={password} />
-                        </View>
-                    </View>
-                    <View className="mt-auto w-full max-w-sm self-center">
-                        <AuthMessage message={message} isError={messageIsError} />
-                        <AuthButton
-                            submitLabel= {loading ? "Creating account..." : "Create account"}
-                            onSubmit={handleSubmit}
-                            disabled={loading || !fullName.trim() || !email.trim() || !password}
-                            loading={loading}
-                        >
+
+                            <FormField
+                                ref={emailInput}
+                                containerClassName="mt-4"
+                                label="Email Address"
+                                labelId="email-label"
+                                icon={IconMail}
+                                error={errors.email}
+                                onFocus={handleInputFocus}
+                                onBlur={() => {
+                                    setInputFocused(false);
+                                    setEmail((prev) => prev.trim().toLowerCase());
+                                }}
+                                autoCapitalize="none"
+                                autoComplete="email"
+                                textContentType="emailAddress"
+                                autoCorrect={false}
+                                keyboardType="email-address"
+                                returnKeyType="next"
+                                submitBehavior="submit"
+                                onSubmitEditing={() => passwordInput.current?.focus()}
+                                placeholder="you@example.com"
+                                value={email}
+                                onChangeText={(value) => {
+                                    setEmail(value);
+                                    setMessage("");
+                                }}
+                            />
+
+                            <View
+                                ref={passwordSection}
+                                collapsable={false}
+                                onLayout={scrollToFocusedInput}
+                            >
+                                <FormField
+                                    ref={passwordInput}
+                                    containerClassName="mt-4"
+                                    label="Password"
+                                    labelId="password-label"
+                                    icon={IconLock}
+                                    error={errors.password}
+                                    isPassword
+                                    showPassword={showPassword}
+                                    onTogglePassword={() => setShowPassword(!showPassword)}
+                                    onFocus={handleInputFocus}
+                                    onBlur={() => setInputFocused(false)}
+                                    autoCapitalize="none"
+                                    autoComplete="new-password"
+                                    textContentType="newPassword"
+                                    autoCorrect={false}
+                                    returnKeyType="done"
+                                    onSubmitEditing={handleSubmit}
+                                    placeholder="Enter your password"
+                                    value={password}
+                                    onChangeText={(value) => {
+                                        setPassword(value);
+                                        setMessage("");
+                                    }}
+                                />
+                                <PasswordStrength password={password} />
+                            </View>
+
+                            <View className="mt-2">
+                                <AuthMessage message={message} isError={messageIsError} />
+                                <AuthButton
+                                    submitLabel={loading ? "Creating account..." : "Create Account"}
+                                    onSubmit={handleSubmit}
+                                    disabled={loading || !fullName.trim() || !email.trim() || !password}
+                                    loading={loading}
+                                />
+                            </View>
+                        </MotionEntrance>
+
+                        <MotionEntrance delay={260} duration={320} offsetY={8}>
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel="Already have an account? Sign in"
                                 onPress={() => router.navigate("/(auth)/login")}
-                                className="mt-6 min-h-12 items-center justify-center rounded-lg border-2 border-transparent px-1 active:opacity-70 focus:border-foreground"
+                                className="mt-5 min-h-12 items-center justify-center rounded-lg px-2 active:opacity-70"
                             >
-                                <Text className="font-geist text-center text-sm text-muted-foreground">
+                                <Text className="font-geist text-center text-sm text-[#64748B]">
                                     Already have an account?{" "}
-                                    <Text className="font-geist-semibold text-foreground underline">
+                                    <Text className="font-geist-semibold text-[#0099D6]">
                                         Sign in
                                     </Text>
                                 </Text>
                             </Pressable>
-                        </AuthButton>
+                        </MotionEntrance>
                     </View>
                 </ScrollView>
             </View>

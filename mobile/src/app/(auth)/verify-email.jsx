@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
     Keyboard,
-    Image,
     Pressable,
     ScrollView,
     Text,
@@ -10,12 +9,15 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
+import IconMail from "@tabler/icons-react-native/IconMail";
 import { router } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { validateEmail } from "@/lib/auth";
 import FormField from "@/components/FormField";
 import AuthButton from "@/components/AuthButton";
 import AuthMessage from "@/components/AuthMessage";
+import { APPLE_CARD_STYLE, CYAN_GLOW_STYLE, GlassBackdrop } from "@/components/glass-surface";
+import { MotionEntrance, MotionFloat } from "@/components/motion-primitives";
 import { supabase } from "@/lib/supabase";
 
 export default function VerifyEmailPage() {
@@ -71,79 +73,105 @@ export default function VerifyEmailPage() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-background">
-            <View className="flex-1">
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]">
+            <GlassBackdrop />
+            <View style={{ flex: 1, zIndex: 1 }}>
                 <ScrollView
                     className="flex-1"
                     scrollEnabled={!(emailFocused && keyboardVisible)}
                     contentContainerStyle={{
                         flexGrow: 1,
                         padding: 24,
-                        paddingTop: 32,
+                        paddingTop: 18,
                     }}
                     keyboardShouldPersistTaps="handled"
                 >
                     <View className="w-full max-w-sm self-center">
-                        <Pressable
-                            className="min-h-12 min-w-12 self-start justify-center rounded-lg active:opacity-70 focus:bg-secondary"
-                            accessibilityRole="button"
-                            accessibilityLabel="Go back"
-                            onPress={() => { if (!sending.current) router.back(); }}
-                        >
-                            <IconArrowLeft
-                                style={{ minHeight: 24 * fontScale, minWidth: 24 * fontScale }}
-                                size={24}
-                            />
-                        </Pressable>
-                        <Image
-                            source={require("../../../assets/illustrations/verify-email.png")}
-                            className="mb-6 mt-2 self-center"
-                            style={{ width: "100%", maxWidth: 300, height: 180 }}
-                            resizeMode="contain"
-                        />
-                        <Text
-                            accessibilityRole="header"
-                            className="font-geist-bold text-center text-3xl leading-9 text-foreground"
-                        >
-                            Forgot your password?
-                        </Text>
-                        <Text className="font-geist mt-3 text-center text-sm leading-5 text-foreground">
-                            Enter your email to reset your account password.
-                        </Text>
-
-                        <FormField
-                            containerClassName="mt-6 mb-2"
-                            label="Email address"
-                            labelId="email-label"
-                            onFocus={() => setEmailFocused(true)}
-                            onBlur={() => {
-                                setEmailFocused(false);
-                                setEmail((prev) => prev.trim().toLowerCase());
-                            }}
-                            error={errors.email}
-                            autoCapitalize="none"
-                            autoComplete="email"
-                            textContentType="emailAddress"
-                            autoCorrect={false}
-                            keyboardType="email-address"
-                            returnKeyType="done"
-                            onSubmitEditing={handleSubmit}
-                            placeholder="you@example.com"
-                            value={email}
-                            onChangeText={(value) => {
-                                setEmail(value);
-                                setMessage("");
-                            }}
-                        />
-                        <View className="mt-auto w-full max-w-sm self-center">
-                            <AuthMessage message={message} isError />
-                            <AuthButton
-                                submitLabel={loading ? "Sending..." : "Send reset code"}
-                                onSubmit={handleSubmit}
-                                disabled={loading || !email.trim()}
-                                loading={loading}
-                            />
+                        <View className="flex-row items-center justify-between">
+                            <Pressable
+                                className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-70"
+                                style={APPLE_CARD_STYLE}
+                                accessibilityRole="button"
+                                accessibilityLabel="Go back"
+                                onPress={() => { if (!sending.current) router.back(); }}
+                            >
+                                <IconArrowLeft
+                                    style={{ minHeight: 18 * fontScale, minWidth: 18 * fontScale }}
+                                    size={18}
+                                    color="#001428"
+                                />
+                            </Pressable>
+                            <Text className="font-geist-semibold text-[18px] tracking-tight text-[#001428]">
+                                Recover Account
+                            </Text>
+                            <View className="h-10 w-10" />
                         </View>
+
+                        <MotionEntrance delay={40} duration={400} offsetY={10} scaleFrom={0.86} className="mt-8 self-center">
+                            <MotionFloat amplitude={4} duration={1450} delay={500}>
+                                <View
+                                    className="h-[84px] w-[84px] items-center justify-center rounded-full bg-[#D4F2FE]"
+                                    style={CYAN_GLOW_STYLE}
+                                >
+                                    <IconMail size={34} color="#0099D6" strokeWidth={1.9} accessible={false} />
+                                </View>
+                            </MotionFloat>
+                        </MotionEntrance>
+
+                        <MotionEntrance delay={130} duration={340} offsetY={10}>
+                            <Text
+                                accessibilityRole="header"
+                                className="font-geist-bold mt-6 text-center text-[22px] leading-7 tracking-tight text-[#001428]"
+                            >
+                                Forgot your password?
+                            </Text>
+                            <Text className="font-geist mt-2 px-3 text-center text-sm leading-5 text-[#526071]">
+                                Enter your registered email and we will send a 6-digit recovery code.
+                            </Text>
+                        </MotionEntrance>
+
+                        <MotionEntrance
+                            delay={210}
+                            duration={400}
+                            offsetY={16}
+                            scaleFrom={0.97}
+                            className="mt-7 rounded-[28px] border border-[#E2E8F0]/90 bg-white p-5"
+                            style={[{ borderCurve: "continuous" }, APPLE_CARD_STYLE]}
+                        >
+                            <FormField
+                                label="Email Address"
+                                labelId="email-label"
+                                icon={IconMail}
+                                onFocus={() => setEmailFocused(true)}
+                                onBlur={() => {
+                                    setEmailFocused(false);
+                                    setEmail((prev) => prev.trim().toLowerCase());
+                                }}
+                                error={errors.email}
+                                autoCapitalize="none"
+                                autoComplete="email"
+                                textContentType="emailAddress"
+                                autoCorrect={false}
+                                keyboardType="email-address"
+                                returnKeyType="done"
+                                onSubmitEditing={handleSubmit}
+                                placeholder="you@example.com"
+                                value={email}
+                                onChangeText={(value) => {
+                                    setEmail(value);
+                                    setMessage("");
+                                }}
+                            />
+                            <View className="mt-2">
+                                <AuthMessage message={message} isError />
+                                <AuthButton
+                                    submitLabel={loading ? "Sending..." : "Send 6-Digit Code"}
+                                    onSubmit={handleSubmit}
+                                    disabled={loading || !email.trim()}
+                                    loading={loading}
+                                />
+                            </View>
+                        </MotionEntrance>
                     </View>
                 </ScrollView>
             </View>

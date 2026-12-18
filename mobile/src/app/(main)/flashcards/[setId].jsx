@@ -16,9 +16,11 @@ import IconRotate from '@tabler/icons-react-native/IconRotate';
 import IconFlame from '@tabler/icons-react-native/IconFlame';
 import IconCheck from '@tabler/icons-react-native/IconCheck';
 import IconChevronLeft from '@tabler/icons-react-native/IconChevronLeft';
-import IconChevronRight from '@tabler/icons-react-native/IconChevronRight';
 import IconX from '@tabler/icons-react-native/IconX';
+import IconTrophy from '@tabler/icons-react-native/IconTrophy';
 import { getFlashcardDeck, recordFlashcardReview } from '@/lib/flashcards';
+import { APPLE_CARD_STYLE, APPLE_HERO_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { MotionEntrance, MotionFloat } from '@/components/motion-primitives';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
@@ -62,10 +64,12 @@ export default function FlashcardStudyPage() {
 
     const frontAnimatedStyle = useAnimatedStyle(() => {
         const rotateValue = interpolate(spin.value, [0, 180], [0, 180]);
-        const scaleValue = interpolate(spin.value, [0, 90, 180], [1, 0.96, 1]);
+        const tiltXValue = interpolate(spin.value, [0, 90, 180], [2, 0, 2]);
+        const scaleValue = interpolate(spin.value, [0, 90, 180], [1, 0.95, 1]);
         return {
             transform: [
-                { perspective: 1200 },
+                { perspective: 950 },
+                { rotateX: `${tiltXValue}deg` },
                 { rotateY: `${rotateValue}deg` },
                 { scale: scaleValue },
             ],
@@ -76,10 +80,12 @@ export default function FlashcardStudyPage() {
 
     const backAnimatedStyle = useAnimatedStyle(() => {
         const rotateValue = interpolate(spin.value, [0, 180], [180, 360]);
-        const scaleValue = interpolate(spin.value, [0, 90, 180], [1, 0.96, 1]);
+        const tiltXValue = interpolate(spin.value, [0, 90, 180], [2, 0, 2]);
+        const scaleValue = interpolate(spin.value, [0, 90, 180], [1, 0.95, 1]);
         return {
             transform: [
-                { perspective: 1200 },
+                { perspective: 950 },
+                { rotateX: `${tiltXValue}deg` },
                 { rotateY: `${rotateValue}deg` },
                 { scale: scaleValue },
             ],
@@ -197,24 +203,6 @@ export default function FlashcardStudyPage() {
         }
     }
 
-    function handlePrev() {
-        if (currentIndex > 0) {
-            if (isTransitioning.current) return;
-            isTransitioning.current = true;
-            direction.current = 'prev';
-
-            cardTranslateX.value = withTiming(28, { duration: 110, easing: EASE_OUT });
-            cardOpacity.value = withTiming(0, { duration: 110, easing: EASE_OUT });
-
-            transitionTimer.current = setTimeout(() => {
-                spin.value = 0;
-                setIsFlipped(false);
-                setCurrentIndex(prev => prev - 1);
-                isTransitioning.current = false;
-            }, 110);
-        }
-    }
-
     async function finishStudy() {
         setIsCompleted(true);
         const totalCards = cards.length;
@@ -272,26 +260,31 @@ export default function FlashcardStudyPage() {
 
     if (loading) {
         return (
-            <SafeAreaView className="flex-1 bg-background items-center justify-center gap-3">
-                <ActivityIndicator size="small" color="#001428" />
-                <Text className="font-geist text-xs text-[#526071]">Loading...</Text>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC]">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center gap-3">
+                    <ActivityIndicator size="small" color="#0BB5F4" />
+                    <Text className="font-geist text-xs text-[#64748B]">Loading deck…</Text>
+                </View>
             </SafeAreaView>
         );
     }
 
     if (error || !deck) {
         return (
-            <SafeAreaView className="flex-1 bg-background p-6 items-center justify-center gap-4">
-                <Text className="font-geist-bold text-base text-[#001428]">
-                    {error || 'Deck not found'}
-                </Text>
-                <Pressable
-                    onPress={() => router.back()}
-                    className="rounded-full bg-[#001428] px-5 py-2.5 active:opacity-80"
-                    style={{ borderCurve: 'continuous' }}
-                >
-                    <Text className="font-geist-semibold text-xs text-white">Back</Text>
-                </Pressable>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC] p-6">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center gap-4">
+                    <Text className="font-geist-bold text-base text-[#001428]">
+                        {error || 'Deck not found'}
+                    </Text>
+                    <Pressable
+                        onPress={() => router.back()}
+                        className="rounded-full bg-[#001428] px-6 py-2.5 active:opacity-80"
+                    >
+                        <Text className="font-geist-semibold text-xs text-white">Back</Text>
+                    </Pressable>
+                </View>
             </SafeAreaView>
         );
     }
@@ -303,94 +296,97 @@ export default function FlashcardStudyPage() {
     // Completion View
     if (isCompleted) {
         return (
-            <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right', 'bottom']}>
-                {/* Header */}
-                <View className="flex-row items-center border-b border-[#F1F3F6] bg-white px-5 py-3.5">
+            <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right', 'bottom']}>
+                <GlassBackdrop />
+                {/* Floating Header */}
+                <View style={{ zIndex: 1 }} className="flex-row items-center justify-between px-5 py-2.5">
                     <Pressable
                         hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel="Close deck summary"
                         onPress={() => router.back()}
-                        className="h-9 w-9 items-center justify-center rounded-xl bg-[#F1F4F8] active:bg-[#E2E8F0]"
-                        style={{ borderCurve: 'continuous' }}
+                        style={APPLE_CARD_STYLE}
+                        className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0]/80 bg-white active:opacity-80"
                     >
-                        <IconX size={18} color="#001428" />
+                        <IconX size={18} color="#001428" strokeWidth={2.2} />
                     </Pressable>
-                    <Text className="ml-3 font-geist-bold text-base text-[#001428]">
-                        Complete
+                    <Text className="font-geist-bold text-[17px] tracking-tight text-[#001428]">
+                        Session Complete
                     </Text>
+                    <View className="w-10" />
                 </View>
 
                 <ScrollView
+                    style={{ flex: 1, zIndex: 1 }}
                     contentContainerStyle={{ padding: 24, alignItems: 'center', gap: 20, paddingBottom: 60 }}
                     showsVerticalScrollIndicator={false}
                 >
-                    <View
-                        className="mt-6 h-20 w-20 items-center justify-center rounded-3xl bg-[#001428]"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <IconCheck size={36} color="#FFFFFF" strokeWidth={2.5} />
-                    </View>
+                    <MotionEntrance delay={40} duration={400} offsetY={12} scaleFrom={0.86} className="mt-8">
+                        <MotionFloat amplitude={4} duration={1450} delay={450}>
+                            <View className="h-24 w-24 items-center justify-center rounded-[28px] bg-[#DCFCE7]" style={{ borderCurve: 'continuous' }}>
+                                <IconTrophy size={42} color="#059669" strokeWidth={1.9} accessible={false} />
+                            </View>
+                        </MotionFloat>
+                    </MotionEntrance>
 
-                    <View className="items-center gap-1">
-                        <Text className="font-geist-bold text-2xl text-[#001428] tracking-tight">
-                            Deck Complete
+                    <MotionEntrance delay={140} duration={360} offsetY={10} className="items-center gap-1.5">
+                        <Text className="font-geist-bold text-2xl tracking-tight text-[#001428]">
+                            Deck Complete!
                         </Text>
-                        <Text className="text-center font-geist text-xs text-[#526071] max-w-xs">
+                        <Text className="max-w-xs text-center font-geist text-sm leading-5 text-[#64748B]">
                             {`${totalCards} terms reviewed in "${deck.title}".`}
                         </Text>
-                    </View>
+                    </MotionEntrance>
 
                     {/* Streak Milestone Pill */}
-                    {allBacksViewed ? (
-                        <View
-                            className="w-full flex-row items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="h-8 w-8 items-center justify-center rounded-xl bg-amber-100/90">
-                                <IconFlame size={18} color="#D97706" fill="#FDE68A" strokeWidth={2} />
+                    <MotionEntrance delay={220} duration={360} offsetY={12} className="w-full">
+                        {allBacksViewed ? (
+                            <View
+                                className="w-full flex-row items-center gap-3 rounded-[22px] border border-[#0BB5F4]/30 bg-[#ECFAFF] p-4"
+                                style={{ borderCurve: 'continuous' }}
+                            >
+                                <View className="h-10 w-10 items-center justify-center rounded-full bg-[#D4F2FE]">
+                                    <IconFlame size={19} color="#008AC7" strokeWidth={2} />
+                                </View>
+                                <View className="flex-1">
+                                    <Text className="font-geist-bold text-xs text-[#001428]">
+                                        Daily Study Goal Completed
+                                    </Text>
+                                    <Text className="mt-0.5 font-geist text-[11px] text-[#475569]">
+                                        {recordingReview
+                                            ? 'Saving streak progress…'
+                                            : 'This flashcard session counts toward your daily study streak.'}
+                                    </Text>
+                                </View>
                             </View>
-                            <View className="flex-1">
-                                <Text className="font-geist-semibold text-xs text-amber-900">
-                                    Daily Study Goal Completed
-                                </Text>
-                                <Text className="font-geist text-[11px] text-amber-800/85">
-                                    {recordingReview
-                                        ? 'Saving streak progress…'
-                                        : 'This flashcard study session qualifies toward your daily study streak.'}
-                                </Text>
+                        ) : (
+                            <View
+                                className="w-full flex-row items-center gap-3 rounded-[22px] border border-[#E2E8F0]/90 bg-white p-4"
+                                style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                            >
+                                <View className="h-10 w-10 items-center justify-center rounded-full bg-[#FEF3C7]">
+                                    <IconFlame size={19} color="#D97706" strokeWidth={2} />
+                                </View>
+                                <View className="flex-1">
+                                    <Text className="font-geist-bold text-xs text-[#001428]">
+                                        Study Streak Incomplete
+                                    </Text>
+                                    <Text className="mt-0.5 font-geist text-[11px] text-[#64748B]">
+                                        {`Flip all cards to qualify for today's streak (${viewedBacks.size}/${totalCards} viewed).`}
+                                    </Text>
+                                </View>
                             </View>
-                        </View>
-                    ) : (
-                        <View
-                            className="w-full flex-row items-center gap-2.5 rounded-2xl border border-[#E5E9F0] bg-white p-3.5"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="h-8 w-8 items-center justify-center rounded-xl bg-[#F1F4F8]">
-                                <IconFlame size={18} color="#526071" strokeWidth={2} />
-                            </View>
-                            <View className="flex-1">
-                                <Text className="font-geist-semibold text-xs text-[#001428]">
-                                    Study Streak Incomplete
-                                </Text>
-                                <Text className="font-geist text-[11px] text-[#526071]">
-                                    {`Review all card backs to qualify for today's streak (${viewedBacks.size}/${totalCards} cards viewed).`}
-                                </Text>
-                            </View>
-                        </View>
-                    )}
+                        )}
+                    </MotionEntrance>
 
                     {/* Actions */}
-                    <View className="w-full gap-3 mt-4">
+                    <MotionEntrance delay={300} duration={360} offsetY={12} className="mt-2 w-full gap-3">
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel="Study again"
                             onPress={handleRestart}
-                            className="w-full items-center justify-center rounded-2xl bg-[#001428] py-3.5"
-                            style={({ pressed }) => [
-                                {
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed ? 0.98 : 1 }],
-                                },
-                            ]}
+                            className="w-full items-center justify-center rounded-full bg-[#001428] py-4 active:opacity-90"
+                            style={APPLE_HERO_STYLE}
                         >
                             <Text className="font-geist-semibold text-sm text-white">Study Again</Text>
                         </Pressable>
@@ -399,54 +395,40 @@ export default function FlashcardStudyPage() {
                             accessibilityRole="button"
                             accessibilityLabel="Done"
                             onPress={() => router.back()}
-                            className="w-full items-center justify-center rounded-2xl bg-[#F1F4F8] py-3.5"
-                            style={({ pressed }) => [
-                                {
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed ? 0.98 : 1 }],
-                                    backgroundColor: pressed ? '#E2E8F0' : '#F1F4F8',
-                                },
-                            ]}
+                            className="w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-white py-3.5 active:bg-[#F6F8FC]"
                         >
                             <Text className="font-geist-semibold text-sm text-[#001428]">
                                 Done
                             </Text>
                         </Pressable>
-                    </View>
+                    </MotionEntrance>
                 </ScrollView>
             </SafeAreaView>
         );
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right', 'bottom']}>
-            {/* Header */}
-            <View className="flex-row items-center justify-between border-b border-[#F1F3F6] bg-white px-5 py-3">
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right', 'bottom']}>
+            <GlassBackdrop />
+            {/* Floating Header (Figma Flashcards / 02 Study Deck 9:203) */}
+            <View style={{ zIndex: 1 }} className="flex-row items-center justify-between px-5 py-2.5">
                 <Pressable
                     hitSlop={12}
                     accessibilityRole="button"
-                    accessibilityLabel="Exit study session"
+                    accessibilityLabel="Back to flashcards"
                     onPress={() => router.back()}
-                    className="h-9 w-9 items-center justify-center rounded-xl bg-[#F1F4F8] active:bg-[#E2E8F0]"
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed ? 0.94 : 1 }],
-                        },
-                    ]}
+                    className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-80"
                 >
-                    <IconX size={18} color="#001428" strokeWidth={2} />
+                    <IconChevronLeft size={19} color="#001428" strokeWidth={2.2} />
                 </Pressable>
 
-                <View className="items-center max-w-[200px]">
-                    <Text numberOfLines={1} className="font-geist-bold text-sm text-[#001428]">
-                        {deck.title}
-                    </Text>
+                <View className="max-w-[220px] rounded-full border border-[#E2E8F0] bg-white px-4 py-2">
                     <Text
+                        numberOfLines={1}
                         style={{ fontVariant: ['tabular-nums'] }}
-                        className="font-geist text-[11px] text-[#526071] mt-0.5"
+                        className="font-geist-medium text-xs text-[#001428]"
                     >
-                        {currentIndex + 1} of {totalCards}
+                        {deck.title} · {currentIndex + 1} / {totalCards}
                     </Text>
                 </View>
 
@@ -455,228 +437,188 @@ export default function FlashcardStudyPage() {
                     accessibilityRole="button"
                     accessibilityLabel="Shuffle cards"
                     onPress={handleShuffle}
-                    className="h-9 w-9 items-center justify-center rounded-xl bg-[#F1F4F8] active:bg-[#E2E8F0]"
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed ? 0.94 : 1 }],
-                        },
-                    ]}
+                    className="h-10 w-10 items-center justify-center rounded-full bg-[#D4F2FE] active:opacity-80"
                 >
-                    <IconRotate size={16} color="#001428" strokeWidth={2} />
+                    <IconRotate size={17} color="#0284C7" strokeWidth={2.1} />
                 </Pressable>
             </View>
 
-            {/* Progress Bar (Animated) */}
-            <View className="h-1 w-full bg-[#EAECEF] overflow-hidden">
-                <Animated.View
-                    className="h-full bg-[#001428] rounded-full"
-                    style={[{ borderCurve: 'continuous' }, progressAnimatedStyle]}
-                />
+            {/* Progress Bar (Figma 9:212 — 7px cyan progress) */}
+            <View style={{ zIndex: 1 }} className="mx-6 mt-1.5 h-[7px] overflow-hidden rounded-full bg-[#EEF2F7]">
+                <Animated.View style={[{ height: '100%' }, progressAnimatedStyle]}>
+                    <View className="h-full w-full rounded-full bg-[#0BB5F4]" />
+                </Animated.View>
             </View>
 
-            {/* 3D Card Stage with Stacked Depth */}
-            <View className="flex-1 px-5 py-4 justify-center">
-                <View className="w-full min-h-[440px] justify-center relative">
-                    {/* Stacked Cards Underneath (Patong-Patong depth lines) */}
+            {/* 3D Card Stage with Stacked Depth (Figma 30:60) */}
+            <View style={{ flex: 1, zIndex: 1 }} className="justify-center px-6 py-4">
+                <View className="relative min-h-[430px] w-full justify-center">
+                    {/* Deck Layer 3 (#E8EEFF) */}
                     {currentIndex < totalCards - 2 && (
                         <View
                             pointerEvents="none"
                             style={{
                                 position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
+                                top: 26,
+                                left: 22,
+                                right: 22,
+                                bottom: -16,
                                 borderCurve: 'continuous',
-                                transform: [{ translateY: 14 }, { rotate: '2.5deg' }, { scale: 0.94 }],
-                                opacity: 0.5,
+                                transform: [
+                                    { perspective: 950 },
+                                    { rotateX: '4deg' },
+                                ],
                             }}
-                            className="w-full min-h-[440px] rounded-3xl border border-[#E2E8F0] bg-white shadow-2xs"
+                            className="rounded-[32px] bg-[#E8EEFF]"
                         />
                     )}
+                    {/* Deck Layer 2 (#D4F2FE) */}
                     {currentIndex < totalCards - 1 && (
                         <View
                             pointerEvents="none"
                             style={{
                                 position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
+                                top: 14,
+                                left: 11,
+                                right: 11,
+                                bottom: -6,
                                 borderCurve: 'continuous',
-                                transform: [{ translateY: 7 }, { rotate: '-1.8deg' }, { scale: 0.97 }],
-                                opacity: 0.8,
+                                transform: [
+                                    { perspective: 950 },
+                                    { rotateX: '2deg' },
+                                ],
                             }}
-                            className="w-full min-h-[440px] rounded-3xl border border-[#E5E9F0] bg-white shadow-2xs"
+                            className="rounded-[32px] bg-[#D4F2FE]"
                         />
                     )}
 
-                    {/* Main Interactive Flip Card */}
+                    {/* Main Interactive 3D Flip Card */}
                     <Animated.View
-                        style={[{ width: '100%', minHeight: 440, justifyContent: 'center' }, stageAnimatedStyle]}
+                        style={[{ width: '100%', minHeight: 430, justifyContent: 'center' }, stageAnimatedStyle]}
                     >
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Flashcard: ${currentCard?.term || ''}. ${isFlipped ? 'Definition' : 'Term'}. Tap to flip.`}
                             onPress={handleFlip}
-                            className="w-full min-h-[440px] relative justify-center"
-                            style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.985 : 1 }] }]}
+                            className="relative min-h-[430px] w-full justify-center active:opacity-95"
                         >
-                        {/* Front (Term) */}
-                        <Animated.View
-                            style={[{ borderCurve: 'continuous' }, frontAnimatedStyle]}
-                            className="w-full min-h-[440px] rounded-3xl border border-[#E5E9F0] bg-white p-7 justify-between shadow-2xs"
-                        >
-                            <View className="flex-row items-center justify-between">
+                            {/* Front Face (White Figma 9:216) */}
+                            <Animated.View style={[{ width: '100%', minHeight: 430 }, frontAnimatedStyle]}>
                                 <View
-                                    className="rounded-full bg-[#F1F4F8] px-2.5 py-0.5"
-                                    style={{ borderCurve: 'continuous' }}
+                                    style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                                    className="min-h-[430px] w-full items-center justify-between rounded-[32px] border border-[#E2E8F0] bg-white p-6"
                                 >
-                                    <Text className="font-geist-bold text-[10px] uppercase tracking-wider text-[#526071]">
-                                        Term
-                                    </Text>
+                                    <View className="w-full flex-row items-center justify-between">
+                                        <View className="rounded-full bg-[#D4F2FE] px-3 py-1.5">
+                                            <Text className="font-geist-semibold text-[11px] text-[#0284C7]">
+                                                FRONT · TECHNICAL TERM
+                                            </Text>
+                                        </View>
+                                        <View className="rounded-full bg-[#EEF2F7] px-3 py-1.5">
+                                            <Text
+                                                style={{ fontVariant: ['tabular-nums'] }}
+                                                className="font-geist-semibold text-[11px] text-[#526071]"
+                                            >
+                                                {currentIndex + 1} / {totalCards}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View className="items-center justify-center px-3 py-10">
+                                        <Text className="text-center font-geist-bold text-[26px] leading-[34px] tracking-tight text-[#001428]">
+                                            {currentCard?.term}
+                                        </Text>
+                                    </View>
+
+                                    <View className="flex-row items-center gap-1.5">
+                                        <IconRotate size={14} color="#94A3B8" strokeWidth={2} />
+                                        <Text className="font-geist-medium text-xs text-[#94A3B8]">
+                                            Tap card to flip for definition
+                                        </Text>
+                                    </View>
                                 </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="font-geist text-[11px] text-[#94A3B8]"
-                                >
-                                    {currentIndex + 1} / {totalCards}
-                                </Text>
-                            </View>
+                            </Animated.View>
 
-                            {/* Center Term */}
-                            <View className="py-12 items-center justify-center px-4">
-                                <Text className="text-center font-geist-bold text-2xl text-[#001428] tracking-tight leading-snug">
-                                    {currentCard?.term}
-                                </Text>
-                            </View>
-
-                            {/* Bottom Flip Cue */}
-                            <View className="items-center border-t border-[#F1F3F6] pt-3">
-                                <View className="flex-row items-center gap-1.5 rounded-full bg-[#F1F4F8] px-3.5 py-1.5">
-                                    <IconRotate size={12} color="#526071" strokeWidth={2} />
-                                    <Text className="font-geist-medium text-[11px] text-[#526071]">
-                                        Tap card to flip
-                                    </Text>
-                                </View>
-                            </View>
-                        </Animated.View>
-
-                        {/* Back (Definition) */}
-                        <Animated.View
-                            style={[{ borderCurve: 'continuous', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, backAnimatedStyle]}
-                            className="w-full min-h-[440px] rounded-3xl border border-[#E5E9F0] bg-white p-7 justify-between shadow-2xs"
-                        >
-                            <View className="flex-row items-center justify-between">
+                            {/* Back Face (Deep Navy Figma 30:64) */}
+                            <Animated.View
+                                style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, backAnimatedStyle]}
+                            >
                                 <View
-                                    className="rounded-full bg-emerald-50 px-2.5 py-0.5 border border-emerald-100"
-                                    style={{ borderCurve: 'continuous' }}
+                                    style={[
+                                        { borderCurve: 'continuous', borderWidth: 1.5, borderColor: 'rgba(11,181,244,0.45)' },
+                                        APPLE_HERO_STYLE,
+                                    ]}
+                                    className="min-h-[430px] w-full items-center justify-between rounded-[32px] bg-[#001428] p-6"
                                 >
-                                    <Text className="font-geist-bold text-[10px] uppercase tracking-wider text-emerald-800">
-                                        Definition
+                                    <View className="w-full flex-row items-center justify-between">
+                                        <View className="rounded-full bg-[#0BB5F4]/20 px-3 py-1.5">
+                                            <Text className="font-geist-semibold text-[11px] text-[#67D4FB]">
+                                                BACK · DEFINITION
+                                            </Text>
+                                        </View>
+                                        <View className="rounded-full bg-[#163A5F] px-3 py-1.5">
+                                            <Text
+                                                style={{ fontVariant: ['tabular-nums'] }}
+                                                className="font-geist-semibold text-[11px] text-[#CBD5E1]"
+                                            >
+                                                {currentIndex + 1} / {totalCards}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View className="items-center justify-center gap-3.5 px-2 py-8">
+                                        <Text className="text-center font-geist-semibold text-[18px] leading-6 tracking-tight text-[#0BB5F4]">
+                                            {currentCard?.term}
+                                        </Text>
+                                        <Text className="text-center font-geist text-sm leading-5 text-[#E2E8F0]">
+                                            {currentCard?.definition}
+                                        </Text>
+                                    </View>
+
+                                    <Text numberOfLines={1} className="font-geist-medium text-xs text-[#94A3B8]">
+                                        {deck.title}
                                     </Text>
                                 </View>
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="font-geist text-[11px] text-[#94A3B8]"
-                                >
-                                    {currentIndex + 1} / {totalCards}
-                                </Text>
-                            </View>
-
-                            {/* Center Definition */}
-                            <View className="py-12 items-center justify-center px-4">
-                                <Text className="text-center font-geist text-base leading-relaxed text-[#001428]">
-                                    {currentCard?.definition}
-                                </Text>
-                            </View>
-
-                            {/* Bottom Flip Cue */}
-                            <View className="items-center border-t border-[#F1F3F6] pt-3">
-                                <View className="flex-row items-center gap-1.5 rounded-full bg-[#F1F4F8] px-3.5 py-1.5">
-                                    <IconRotate size={12} color="#526071" strokeWidth={2} />
-                                    <Text className="font-geist-medium text-[11px] text-[#526071]">
-                                        Tap card to flip
-                                    </Text>
-                                </View>
-                            </View>
-                        </Animated.View>
-                    </Pressable>
-                </Animated.View>
+                            </Animated.View>
+                        </Pressable>
+                    </Animated.View>
+                </View>
             </View>
-        </View>
 
-            {/* Bottom Toolbar */}
-            <View className="flex-row items-center justify-between border-t border-[#F1F3F6] bg-white px-5 py-3.5">
-                <Pressable
-                    disabled={currentIndex === 0}
-                    accessibilityRole="button"
-                    accessibilityLabel="Previous card"
-                    onPress={handlePrev}
-                    className={`h-11 w-11 items-center justify-center rounded-2xl bg-[#F1F4F8] ${
-                        currentIndex === 0 ? 'opacity-30' : 'active:bg-[#E2E8F0]'
-                    }`}
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed && currentIndex > 0 ? 0.94 : 1 }],
-                        },
-                    ]}
-                >
-                    <IconChevronLeft size={20} color="#001428" strokeWidth={2.2} />
-                </Pressable>
-
+            {/* Recall Controls (Figma 9:230 — Still Learning / Got It!) */}
+            <View style={{ zIndex: 2 }} className="flex-row items-center gap-3.5 px-6 pb-5 pt-2">
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Flip card to view ${isFlipped ? 'term' : 'definition'}`}
-                    onPress={handleFlip}
-                    className={`flex-row items-center gap-1.5 rounded-full px-3.5 py-1.5 border ${
-                        viewedBacks.has(currentIndex)
-                            ? 'bg-emerald-50 border-emerald-100'
-                            : 'bg-[#F1F4F8] border-transparent'
-                    }`}
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed ? 0.96 : 1 }],
-                        },
-                    ]}
+                    accessibilityLabel="Still Learning"
+                    onPress={() => {
+                        if (!isFlipped) {
+                            handleFlip();
+                        } else {
+                            handleNext();
+                        }
+                    }}
+                    className="h-[58px] flex-1 flex-row items-center justify-center gap-2 rounded-full bg-[#FFE4E6] active:opacity-85"
                 >
-                    <IconCheck
-                        size={13}
-                        color={viewedBacks.has(currentIndex) ? '#059669' : '#94A3B8'}
-                        strokeWidth={2.5}
-                    />
-                    <Text
-                        className={`font-geist-semibold text-xs ${
-                            viewedBacks.has(currentIndex) ? 'text-emerald-800' : 'text-[#526071]'
-                        }`}
-                    >
-                        {viewedBacks.has(currentIndex) ? 'Reviewed' : 'Reviewing'}
+                    <IconX size={18} color="#F43F5E" strokeWidth={2.4} />
+                    <Text className="font-geist-semibold text-[15px] text-[#F43F5E]">
+                        Still Learning
                     </Text>
                 </Pressable>
 
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={currentIndex === totalCards - 1 ? 'Finish deck' : 'Next card'}
-                    onPress={handleNext}
-                    className="h-11 flex-row items-center gap-1.5 rounded-2xl bg-[#001428] px-5 active:opacity-90"
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed ? 0.96 : 1 }],
-                        },
-                    ]}
+                    accessibilityLabel={currentIndex === totalCards - 1 ? 'Got It! Finish deck' : 'Got It! Next card'}
+                    onPress={() => {
+                        setViewedBacks(current => new Set(current).add(currentIndex));
+                        handleNext();
+                    }}
+                    style={APPLE_HERO_STYLE}
+                    className="h-[58px] flex-1 flex-row items-center justify-center gap-2 rounded-full bg-[#001428] active:opacity-90"
                 >
-                    <Text className="font-geist-semibold text-xs text-white">
-                        {currentIndex === totalCards - 1 ? 'Finish' : 'Next'}
+                    <IconCheck size={18} color="#FFFFFF" strokeWidth={2.4} />
+                    <Text className="font-geist-semibold text-[15px] text-white">
+                        {currentIndex === totalCards - 1 ? 'Got It! Done' : 'Got It!'}
                     </Text>
-                    {currentIndex === totalCards - 1 ? (
-                        <IconCheck size={16} color="#FFFFFF" strokeWidth={2.5} />
-                    ) : (
-                        <IconChevronRight size={16} color="#FFFFFF" strokeWidth={2.5} />
-                    )}
                 </Pressable>
             </View>
         </SafeAreaView>

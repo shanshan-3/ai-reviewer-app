@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
+import IconShieldCheck from "@tabler/icons-react-native/IconShieldCheck";
 import { router, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import AuthButton from "@/components/AuthButton";
@@ -9,7 +10,8 @@ import AuthMessage from "@/components/AuthMessage";
 import { validateEmail, validateOtp } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { markRecoverySession } from "@/lib/recovery-session";
-import { THEME as theme } from "@/lib/theme";
+import { APPLE_CARD_STYLE, CYAN_GLOW_STYLE, GlassBackdrop } from "@/components/glass-surface";
+import { MotionEntrance, MotionFloat } from "@/components/motion-primitives";
 
 export default function OTPPage() {
     const params = useLocalSearchParams();
@@ -138,52 +140,72 @@ export default function OTPPage() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-background">
-            <KeyboardAvoidingView behavior="padding" className="flex-1">
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]">
+            <GlassBackdrop />
+            <KeyboardAvoidingView behavior="padding" style={{ flex: 1, zIndex: 1 }}>
                 <ScrollView
                     className="flex-1"
-                    contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 32 }}
+                    contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: 18 }}
                     keyboardShouldPersistTaps="handled"
                 >
                     <View className="w-full max-w-sm self-center">
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Go back"
-                            onPress={handleBack}
-                            className="min-h-12 min-w-12 self-start items-center justify-center rounded-lg active:opacity-70 focus:bg-secondary"
-                        >
-                            <IconArrowLeft
-                                size={24}
-                                color={theme.foreground}
-                                accessible={false}
-                                accessibilityElementsHidden
-                                importantForAccessibility="no-hide-descendants"
-                            />
-                        </Pressable>
-                        <Image
-                            source={require("../../../assets/illustrations/otp.png")}
-                            accessible={false}
-                            className="mb-6 mt-2 self-center"
-                            style={{ width: "100%", maxWidth: 300, height: 200 }}
-                            resizeMode="contain"
-                        />
-                        <Text
-                            accessibilityRole="header"
-                            className="font-geist-bold text-center text-3xl leading-9 text-foreground"
-                        >
-                            Verify account
-                        </Text>
-                        <Text className="font-geist mt-3 text-center text-sm leading-5 text-foreground">
-                            Enter the six-digit code sent to your email to verify.
-                        </Text>
-                        <View className="mt-8 gap-2">
-                            <Text className="font-geist-medium text-base text-foreground">
-                                Verification code
+                        <View className="flex-row items-center justify-between">
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Go back"
+                                onPress={handleBack}
+                                style={APPLE_CARD_STYLE}
+                                className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-70"
+                            >
+                                <IconArrowLeft
+                                    size={18}
+                                    color="#001428"
+                                    accessible={false}
+                                    accessibilityElementsHidden
+                                    importantForAccessibility="no-hide-descendants"
+                                />
+                            </Pressable>
+                            <Text className="font-geist-semibold text-[18px] tracking-tight text-[#001428]">
+                                Verify Code
                             </Text>
-                            <View className="flex-row gap-2">
-                                {digits.map((digit, index) => (
+                            <View className="h-10 w-10" />
+                        </View>
+
+                        <MotionEntrance delay={40} duration={400} offsetY={10} scaleFrom={0.86} className="mt-8 self-center">
+                            <MotionFloat amplitude={4} duration={1450} delay={500}>
+                                <View
+                                    className="h-[84px] w-[84px] items-center justify-center rounded-full bg-[#D4F2FE]"
+                                    style={CYAN_GLOW_STYLE}
+                                >
+                                    <IconShieldCheck size={34} color="#0099D6" strokeWidth={1.9} accessible={false} />
+                                </View>
+                            </MotionFloat>
+                        </MotionEntrance>
+
+                        <MotionEntrance delay={120} duration={340} offsetY={10}>
+                            <Text
+                                accessibilityRole="header"
+                                className="font-geist-bold mt-6 text-center text-[22px] leading-7 tracking-tight text-[#001428]"
+                            >
+                                Enter 6-digit code
+                            </Text>
+                            <Text className="font-geist mt-1.5 px-3 text-center text-sm leading-5 text-[#526071]">
+                                Code sent to{" "}
+                                <Text className="font-geist-semibold text-[#001428]">{email || "your email"}</Text>
+                            </Text>
+                        </MotionEntrance>
+
+                        <View className="mt-7 flex-row justify-center gap-2.5">
+                            {digits.map((digit, index) => (
+                                <MotionEntrance
+                                    key={index}
+                                    delay={180 + index * 45}
+                                    duration={300}
+                                    offsetY={8}
+                                    scaleFrom={0.9}
+                                    className="min-w-0 flex-1"
+                                >
                                     <TextInput
-                                        key={index}
                                         ref={(input) => { inputs.current[index] = input; }}
                                         accessibilityLabel={`Verification code, digit ${index + 1} of 6`}
                                         autoCapitalize="none"
@@ -195,10 +217,17 @@ export default function OTPPage() {
                                         returnKeyType={index === 5 ? "done" : "next"}
                                         submitBehavior="submit"
                                         selectTextOnFocus
-                                        selectionColor="rgba(10, 10, 10, 0.2)"
-                                        cursorColor={theme.foreground}
-                                        selectionHandleColor={theme.foreground}
-                                        className={`font-geist min-h-16 min-w-0 flex-1 rounded-lg border px-0 py-3 text-center text-2xl text-foreground focus:border-foreground ${errors.code ? "border-destructive" : "border-muted-foreground"}`}
+                                        selectionColor="rgba(11, 181, 244, 0.25)"
+                                        cursorColor="#0BB5F4"
+                                        selectionHandleColor="#0BB5F4"
+                                        style={[{ borderCurve: "continuous" }, APPLE_CARD_STYLE]}
+                                        className={`font-geist-bold h-[58px] w-full rounded-[16px] px-0 text-center text-[22px] text-[#001428] ${
+                                            errors.code
+                                                ? "border-2 border-[#F43F5E] bg-white"
+                                                : digit
+                                                ? "border-2 border-[#0BB5F4] bg-[#D4F2FE]"
+                                                : "border border-[#E2E8F0] bg-white"
+                                        }`}
                                         value={digit}
                                         editable={!loading}
                                         onChangeText={(value) => handleChange(value, index)}
@@ -208,40 +237,38 @@ export default function OTPPage() {
                                             else inputs.current[index + 1]?.focus();
                                         }}
                                     />
-                                ))}
-                            </View>
-                            {errors.code ? (
-                                <Text accessibilityLiveRegion="polite" className="font-geist text-sm text-destructive">
-                                    {errors.code}
-                                </Text>
-                            ) : null}
+                                </MotionEntrance>
+                            ))}
                         </View>
-                        <View className="mt-auto w-full max-w-sm self-center">
+                        {errors.code ? (
+                            <Text accessibilityLiveRegion="polite" className="mt-2.5 text-center font-geist text-xs text-[#F43F5E]">
+                                {errors.code}
+                            </Text>
+                        ) : null}
+
+                        <MotionEntrance delay={360} duration={300} offsetY={6} className="mt-5 self-center">
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={resendDisabled ? `Resend code in ${resendSeconds} seconds` : "Resend code"}
+                                accessibilityState={{ disabled: resendDisabled }}
+                                disabled={resendDisabled}
+                                onPress={handleResend}
+                                className="rounded-full bg-[#EEF2F7] px-4 py-2 active:opacity-75"
+                            >
+                                <Text className={`font-geist-medium text-xs ${resendDisabled ? "text-[#526071]" : "text-[#0284C7]"}`}>
+                                    {resendDisabled ? `Resend code in ${resendSeconds}s` : "Resend code now"}
+                                </Text>
+                            </Pressable>
+                        </MotionEntrance>
+
+                        <MotionEntrance delay={410} duration={340} offsetY={10} className="mt-6">
                             <AuthMessage message={message} isError={messageIsError} />
                             <AuthButton
-                                submitLabel={loading ? "Please wait..." : "Verify code"}
+                                submitLabel={loading ? "Please wait..." : "Verify & Continue"}
                                 onSubmit={handleSubmit}
                                 disabled={loading || !validEmail}
-                            >
-                                <View className="mt-4 flex-row flex-wrap items-center justify-center gap-x-1">
-                                    <Text className="font-geist text-sm text-foreground">
-                                        Didn&apos;t receive a code?
-                                    </Text>
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        accessibilityLabel={resendDisabled ? `Resend code in ${resendSeconds} seconds` : "Resend code"}
-                                        accessibilityState={{ disabled: resendDisabled }}
-                                        disabled={resendDisabled}
-                                        onPress={handleResend}
-                                        className="min-h-12 min-w-12 justify-center rounded-lg px-1 active:opacity-70 focus:bg-secondary"
-                                    >
-                                        <Text className={`font-geist-medium text-sm ${resendDisabled ? "text-muted-foreground" : "text-foreground underline"}`}>
-                                            {resendDisabled ? `Resend in ${resendSeconds}s` : "Resend now"}
-                                        </Text>
-                                    </Pressable>
-                                </View>
-                            </AuthButton>
-                        </View>
+                            />
+                        </MotionEntrance>
                     </View>
                 </ScrollView>
             </KeyboardAvoidingView>

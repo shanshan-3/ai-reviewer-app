@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import IconArrowLeft from '@tabler/icons-react-native/IconArrowLeft';
-import IconCheck from '@tabler/icons-react-native/IconCheck';
-import IconArrowRight from '@tabler/icons-react-native/IconArrowRight';
+import IconX from '@tabler/icons-react-native/IconX';
 import QuestionCard from '@/components/question-card';
 import { getStudySession, submitStudyAnswer } from '@/lib/quizzes';
+import { APPLE_HERO_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { MotionProgressBar } from '@/components/motion-primitives';
 
 export default function AnsweringPage() {
     const { sessionId } = useLocalSearchParams();
@@ -89,24 +89,30 @@ export default function AnsweringPage() {
 
     if (loading) {
         return (
-            <SafeAreaView className="flex-1 items-center justify-center bg-background">
-                <ActivityIndicator size="large" color="#001428" />
-                <Text className="mt-3 font-geist text-sm text-[#526071]">Loading quiz session...</Text>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC]">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center">
+                    <ActivityIndicator size="large" color="#0BB5F4" />
+                    <Text className="mt-3 font-geist text-sm text-[#64748B]">Loading quiz session...</Text>
+                </View>
             </SafeAreaView>
         );
     }
 
     if (error && !currentQuestion) {
         return (
-            <SafeAreaView className="flex-1 items-center justify-center bg-background p-6">
-                <Text className="text-center font-geist-semibold text-lg text-[#001428]">Could not load quiz</Text>
-                <Text className="mt-2 text-center font-geist text-sm text-[#526071]">{error}</Text>
-                <Pressable
-                    onPress={() => router.replace('/(main)/(tabs)/quizzes')}
-                    className="mt-6 rounded-2xl bg-[#F1F4F8] px-5 py-3"
-                >
-                    <Text className="font-geist-medium text-sm text-[#001428]">Return to Quizzes</Text>
-                </Pressable>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC] p-6">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center">
+                    <Text className="text-center font-geist-semibold text-lg text-[#001428]">Could not load quiz</Text>
+                    <Text className="mt-2 text-center font-geist text-sm text-[#64748B]">{error}</Text>
+                    <Pressable
+                        onPress={() => router.replace('/(main)/(tabs)/quizzes')}
+                        className="mt-6 rounded-full bg-[#001428] px-6 py-3"
+                    >
+                        <Text className="font-geist-semibold text-sm text-white">Return to Quizzes</Text>
+                    </Pressable>
+                </View>
             </SafeAreaView>
         );
     }
@@ -115,45 +121,61 @@ export default function AnsweringPage() {
     const totalCount = session?.questionCount ?? session?.question_count ?? 1;
     const isLastQuestion = currentNumber >= totalCount;
     const progressPercent = Math.min(100, Math.round((((session?.answeredCount ?? session?.answered_count ?? 0)) / totalCount) * 100));
+    const qType = session?.questionType || currentQuestion?.type;
+    const badgeInfo = qType === 'coding_syntax'
+        ? { label: 'Coding', bg: 'bg-[#EDE9FE]', text: 'text-[#7C3AED]' }
+        : qType === 'true_false'
+        ? { label: 'T / F', bg: 'bg-[#FEF3C7]', text: 'text-[#B45309]' }
+        : { label: currentQuestion?.difficulty ? `${currentQuestion.difficulty}` : 'Quiz', bg: 'bg-[#D4F2FE]', text: 'text-[#0284C7]' };
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right']}>
-            {/* Header */}
-            <View className="border-b border-[#E4E8EE] bg-white px-4 py-3">
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right']}>
+            <GlassBackdrop />
+            {/* Floating Header + Cyan Progress (Figma Quizzes / 02 Live Quiz Session 12:91) */}
+            <View style={{ zIndex: 1 }} className="px-5 pb-2 pt-2.5">
                 <View className="flex-row items-center justify-between">
                     <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Leave quiz"
                         onPress={promptLeave}
-                        className="h-10 w-10 items-center justify-center rounded-full active:scale-95 active:bg-[#F1F4F8]"
+                        className="h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-80"
                     >
-                        <IconArrowLeft size={22} color="#001428" />
+                        <IconX size={17} color="#001428" strokeWidth={2.2} />
                     </Pressable>
 
-                    <Text className="font-geist-medium text-sm text-[#001428]">
-                        Question {currentNumber} of {totalCount}
-                    </Text>
+                    <View className="rounded-full border border-[#E2E8F0] bg-white px-4 py-2">
+                        <Text style={{ fontVariant: ['tabular-nums'] }} className="font-geist-medium text-xs text-[#001428]">
+                            Question {currentNumber} of {totalCount}
+                        </Text>
+                    </View>
 
-                    <View className="w-10" />
+                    <View className={`rounded-full px-3 py-1.5 ${badgeInfo.bg}`}>
+                        <Text className={`font-geist-semibold text-[11px] capitalize ${badgeInfo.text}`}>
+                            {badgeInfo.label}
+                        </Text>
+                    </View>
                 </View>
 
-                {/* Progress bar with Apple continuous curvature */}
-                <View className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F4F8]">
-                    <View
-                        className="h-full rounded-full bg-[#001428]"
-                        style={{ width: `${progressPercent}%` }}
+                {/* Animated Cyan Progress bar */}
+                <View className="mt-3.5 px-1">
+                    <MotionProgressBar
+                        percent={Math.max(progressPercent, Math.round((1 / totalCount) * 100))}
+                        delay={0}
+                        duration={320}
+                        trackClassName="h-[7px] w-full overflow-hidden rounded-full bg-[#EEF2F7]"
+                        fillClassName="h-full rounded-full bg-[#0BB5F4]"
                     />
                 </View>
             </View>
 
             {/* Question Body */}
-            <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 90 + bottomInset }}>
+            <ScrollView style={{ flex: 1, zIndex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 14, paddingBottom: 96 + bottomInset }}>
                 {error && (
                     <View
-                        className="mb-4 rounded-2xl border border-[#DC2626] bg-white p-4 shadow-sm"
+                        className="mb-4 rounded-[20px] border border-rose-200 bg-[#FFE4E6] p-4"
                         style={{ borderCurve: 'continuous' }}
                     >
-                        <Text className="font-geist text-sm text-[#DC2626]">{error}</Text>
+                        <Text className="font-geist-medium text-xs text-[#BE123C]">{error}</Text>
                     </View>
                 )}
 
@@ -168,34 +190,37 @@ export default function AnsweringPage() {
                 />
             </ScrollView>
 
-            {/* Bottom Action Bar */}
+            {/* Bottom Sticky Action Bar (Figma 12:127) */}
             <View
-                style={{ paddingBottom: bottomInset }}
-                className="absolute bottom-0 left-0 right-0 border-t border-[#E4E8EE] bg-white px-5 pt-3.5"
+                style={{ paddingBottom: bottomInset, zIndex: 2 }}
+                className="absolute bottom-0 left-0 right-0 border-t border-[#E2E8F0]/80 bg-[#F6F8FC]/95 px-6 pt-3.5"
             >
                 <Pressable
                     disabled={!selectedOptionId || submitting}
                     accessibilityRole="button"
-                    accessibilityLabel={isLastQuestion ? 'Finish Quiz' : 'Next Question'}
+                    accessibilityLabel={isLastQuestion ? 'Submit & Finish' : 'Submit Answer'}
                     onPress={handleSubmit}
-                    style={{ borderCurve: 'continuous' }}
-                    className={`flex-row items-center justify-center gap-2 rounded-2xl py-4 shadow-sm ${
-                        !selectedOptionId || submitting ? 'bg-[#F1F4F8]' : 'bg-[#001428] active:scale-[0.98] active:opacity-90'
-                    }`}
+                    className="active:opacity-90"
                 >
-                    {submitting ? (
-                        <ActivityIndicator size="small" color="white" />
-                    ) : isLastQuestion ? (
-                        <>
-                            <IconCheck size={20} color="white" />
-                            <Text className="font-geist-semibold text-base text-white">Finish Quiz</Text>
-                        </>
-                    ) : (
-                        <>
-                            <Text className="font-geist-semibold text-base text-white">Next Question</Text>
-                            <IconArrowRight size={20} color="white" />
-                        </>
-                    )}
+                    <View
+                        style={
+                            !selectedOptionId || submitting
+                                ? { backgroundColor: '#E2E8F0', borderRadius: 999 }
+                                : [APPLE_HERO_STYLE, { backgroundColor: '#001428', borderRadius: 999 }]
+                        }
+                        className="min-h-[52px] flex-row items-center justify-center"
+                    >
+                        {submitting ? (
+                            <ActivityIndicator size="small" color="white" />
+                        ) : (
+                            <Text
+                                style={{ color: !selectedOptionId ? '#94A3B8' : '#FFFFFF' }}
+                                className="font-geist-semibold text-[15px]"
+                            >
+                                {isLastQuestion ? 'Submit & Finish' : 'Submit Answer'}
+                            </Text>
+                        )}
+                    </View>
                 </Pressable>
             </View>
         </SafeAreaView>

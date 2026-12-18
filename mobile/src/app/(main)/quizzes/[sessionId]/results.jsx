@@ -2,23 +2,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import IconArrowLeft from '@tabler/icons-react-native/IconArrowLeft';
 import IconCheck from '@tabler/icons-react-native/IconCheck';
 import IconX from '@tabler/icons-react-native/IconX';
-import IconChevronDown from '@tabler/icons-react-native/IconChevronDown';
-import IconChevronUp from '@tabler/icons-react-native/IconChevronUp';
-import IconSparkles from '@tabler/icons-react-native/IconSparkles';
-import IconFlame from '@tabler/icons-react-native/IconFlame';
-import IconRotate from '@tabler/icons-react-native/IconRotate';
+import MaterialScreenHeader from '@/components/MaterialScreenHeader';
 import { getStudySessionResults } from '@/lib/quizzes';
-
-import { THEME } from '@/lib/theme';
-
-const DIFFICULTY_CONFIG = {
-    easy: { label: 'Easy', bg: 'bg-[#ECFDF5]', text: 'text-[#065F46]', border: 'border-[#A7F3D0]' },
-    medium: { label: 'Medium', bg: 'bg-[#EFF6FF]', text: 'text-[#1E40AF]', border: 'border-[#BFDBFE]' },
-    hard: { label: 'Hard', bg: 'bg-[#FAF5FF]', text: 'text-[#6B21A8]', border: 'border-[#E9D5FF]' },
-};
+import { APPLE_CARD_STYLE, APPLE_HERO_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { Motion3DCard, MotionDotPop, MotionEntrance } from '@/components/motion-primitives';
 
 export default function ResultsPage() {
     const { sessionId } = useLocalSearchParams();
@@ -27,8 +16,8 @@ export default function ResultsPage() {
     const [loading, setLoading] = useState(true);
     const [results, setResults] = useState(null);
     const [error, setError] = useState(null);
-    const [filter, setFilter] = useState('all'); // 'all' | 'correct' | 'incorrect'
-    const [expandedIds, setExpandedIds] = useState(new Set());
+    const [filter, setFilter] = useState('all'); // 'all' | 'incorrect' | 'correct'
+    const [selectedIdx, setSelectedIdx] = useState(null);
 
     useEffect(() => {
         async function fetchResults() {
@@ -37,10 +26,6 @@ export default function ResultsPage() {
             try {
                 const res = await getStudySessionResults(sessionId);
                 setResults(res);
-                // expand first question by default
-                if (res.answers?.[0]?.questionId) {
-                    setExpandedIds(new Set([res.answers[0].questionId]));
-                }
             } catch (err) {
                 setError(err.message || 'Could not load quiz results.');
             } finally {
@@ -50,7 +35,6 @@ export default function ResultsPage() {
         if (sessionId) fetchResults();
     }, [sessionId]);
 
-    // Handle Android system back press to return to dashboard cleanly
     useEffect(() => {
         const onBackPress = () => {
             router.replace('/(main)/(tabs)/dashboard');
@@ -60,35 +44,32 @@ export default function ResultsPage() {
         return () => subscription.remove();
     }, [router]);
 
-    function toggleExpand(id) {
-        setExpandedIds(prev => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-    }
-
     if (loading) {
         return (
-            <SafeAreaView className="flex-1 items-center justify-center bg-background">
-                <ActivityIndicator size="large" color={THEME.primary} />
-                <Text className="mt-3 font-geist text-sm text-muted-foreground">Compiling quiz results...</Text>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC]">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center">
+                    <ActivityIndicator size="large" color="#0BB5F4" />
+                    <Text className="mt-3 font-geist text-sm text-[#526071]">Compiling quiz results...</Text>
+                </View>
             </SafeAreaView>
         );
     }
 
     if (error || !results) {
         return (
-            <SafeAreaView className="flex-1 items-center justify-center bg-background p-6">
-                <Text className="text-center font-geist-semibold text-lg text-foreground">Could not load results</Text>
-                <Text className="mt-2 text-center font-geist text-sm text-muted-foreground">{error}</Text>
-                <Pressable
-                    onPress={() => router.replace('/(main)/(tabs)/dashboard')}
-                    className="mt-6 rounded-2xl bg-secondary px-5 py-3"
-                >
-                    <Text className="font-geist-medium text-sm text-foreground">Back to Dashboard</Text>
-                </Pressable>
+            <SafeAreaView className="flex-1 items-center justify-center bg-[#F6F8FC] p-6">
+                <GlassBackdrop />
+                <View style={{ zIndex: 1 }} className="items-center">
+                    <Text className="text-center font-geist-semibold text-lg text-[#001428]">Could not load results</Text>
+                    <Text className="mt-2 text-center font-geist text-sm text-[#526071]">{error}</Text>
+                    <Pressable
+                        onPress={() => router.replace('/(main)/(tabs)/dashboard')}
+                        className="mt-6 rounded-full bg-[#001428] px-6 py-3"
+                    >
+                        <Text className="font-geist-semibold text-sm text-white">Back to Dashboard</Text>
+                    </Pressable>
+                </View>
             </SafeAreaView>
         );
     }
@@ -98,323 +79,284 @@ export default function ResultsPage() {
     const totalCount = results.questionCount ?? answers.length;
     const incorrectCount = totalCount - correctCount;
     const accuracyPercent = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+    const passed = accuracyPercent >= 60;
 
-    const filteredAnswers = answers.filter(a => {
-        if (filter === 'correct') return a.correct;
-        if (filter === 'incorrect') return !a.correct;
-        return true;
-    });
+    const displayedAnswers = answers
+        .map((a, idx) => ({ ...a, number: idx + 1 }))
+        .filter((a, idx) => {
+            if (selectedIdx !== null) return idx === selectedIdx;
+            if (filter === 'correct') return a.correct;
+            if (filter === 'incorrect') return !a.correct;
+            return true;
+        });
+
+    const subjectLabel = results.sourceTitle || results.topicName || 'Practice Quiz';
+    const diffLabel = results.startingDifficulty
+        ? `Adaptive · ${results.startingDifficulty.charAt(0).toUpperCase()}${results.startingDifficulty.slice(1)}`
+        : 'Adaptive';
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['top', 'left', 'right', 'bottom']}>
-            {/* Header */}
-            <View className="flex-row items-center justify-between border-b border-[#E4E8EE] bg-white px-4 py-3">
-                <View className="flex-row items-center">
-                    <Pressable
-                        hitSlop={8}
-                        accessibilityRole="button"
-                        accessibilityLabel="Return to Dashboard"
-                        onPress={() => router.replace('/(main)/(tabs)/dashboard')}
-                        style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.95 : 1 }] }]}
-                        className="mr-3 h-10 w-10 items-center justify-center rounded-full active:bg-[#F1F4F8]"
-                    >
-                        <IconArrowLeft size={22} color="#001428" />
-                    </Pressable>
-                    <Text className="font-geist-semibold text-lg tracking-tight text-[#001428]">Quiz Results</Text>
-                </View>
-
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Practice Another Quiz"
-                    onPress={() => router.replace('/(main)/quizzes/create')}
-                    className="flex-row items-center gap-1.5 rounded-full bg-[#001428] px-3.5 py-1.5 active:opacity-90"
-                    style={({ pressed }) => [
-                        {
-                            borderCurve: 'continuous',
-                            transform: [{ scale: pressed ? 0.96 : 1 }],
-                        },
-                    ]}
-                >
-                    <IconRotate size={13} color="#FFFFFF" strokeWidth={2.4} />
-                    <Text className="font-geist-semibold text-xs text-white">New Quiz</Text>
-                </Pressable>
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right', 'bottom']}>
+            <GlassBackdrop />
+            <View style={{ zIndex: 1 }}>
+                <MaterialScreenHeader
+                    title="Quiz Results"
+                    onBack={() => router.replace('/(main)/(tabs)/dashboard')}
+                />
             </View>
 
-            <ScrollView contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 60 }}>
-                {/* Score Summary Card */}
-                <View
-                    className="overflow-hidden rounded-3xl border border-[#E4E8EE] bg-white p-6 shadow-xs"
-                    style={{ borderCurve: 'continuous' }}
+            <ScrollView
+                style={{ flex: 1, zIndex: 1 }}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 10, gap: 16, paddingBottom: 28 }}
+            >
+                {/* 3D Dark Score Summary Hero (Figma 12:150) */}
+                <Motion3DCard
+                    delay={40}
+                    offsetY={18}
+                    scaleFrom={0.96}
+                    restingRotateX={4}
+                    restingRotateY={3}
+                    perspective={1000}
+                    className="gap-3.5 rounded-[28px] bg-[#001428] p-5"
+                    style={[{ borderCurve: 'continuous' }, APPLE_HERO_STYLE]}
                 >
-                    <View className="flex-row items-center justify-between">
-                        <View>
-                            <Text className="font-geist text-xs uppercase tracking-wider text-[#526071]">
-                                Final Score
-                            </Text>
-                            <Text className="font-geist-bold text-4xl text-[#001428]">
-                                {correctCount} <Text className="text-2xl font-normal text-[#526071]">/ {totalCount}</Text>
-                            </Text>
-                        </View>
-
-                        <View className="items-end">
-                            <View className="rounded-2xl bg-[#F1F4F8] px-4 py-2">
-                                <Text className="font-geist-bold text-xl text-[#001428]">{accuracyPercent}%</Text>
-                            </View>
-                            <Text className="mt-1 font-geist text-xs capitalize text-[#526071]">
-                                {results.startingDifficulty || 'medium'} difficulty
-                            </Text>
-                        </View>
-                    </View>
-
-                    <Text className="mt-4 font-geist text-xs leading-5 text-[#526071]">
-                        {accuracyPercent >= 80
-                            ? 'Excellent performance! You demonstrated solid mastery of these questions.'
-                            : accuracyPercent >= 60
-                            ? 'Good effort. Review explanations below to strengthen your understanding.'
-                            : 'Review the detailed explanations and module excerpts below to improve your score.'}
-                    </Text>
-
-                    {/* Streak Milestone Pill */}
-                    <View
-                        className="mt-4 flex-row items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="h-7 w-7 items-center justify-center rounded-lg bg-amber-100/90">
-                            <IconFlame size={16} color="#D97706" fill="#FDE68A" strokeWidth={2} />
-                        </View>
-                        <View className="flex-1">
-                            <Text className="font-geist-semibold text-xs text-amber-900">
-                                Daily Study Goal Completed
-                            </Text>
-                            <Text className="font-geist text-[11px] text-amber-800/85">
-                                This quiz session qualifies toward your daily study streak.
-                            </Text>
-                        </View>
-                    </View>
-                </View>
-
-
-                {/* Filter Tabs */}
-                <View className="flex-row rounded-xl bg-[#F1F4F8] p-1">
-                    {[
-                        { id: 'all', label: `All (${answers.length})` },
-                        { id: 'correct', label: `Correct (${correctCount})` },
-                        { id: 'incorrect', label: `Incorrect (${incorrectCount})` },
-                    ].map(tab => (
-                        <Pressable
-                            key={tab.id}
-                            accessibilityRole="tab"
-                            accessibilityState={{ selected: filter === tab.id }}
-                            onPress={() => setFilter(tab.id)}
-                            className={`flex-1 items-center justify-center rounded-lg py-2 ${
-                                filter === tab.id ? 'bg-white' : ''
-                            }`}
-                        >
+                    <View className="flex-row items-center justify-between gap-2">
+                        <View className="gap-0.5">
                             <Text
-                                className={`font-geist-medium text-xs ${
-                                    filter === tab.id ? 'text-[#001428]' : 'text-[#526071]'
-                                }`}
+                                style={{ fontVariant: ['tabular-nums'] }}
+                                className="font-geist-bold text-[28px] leading-[34px] tracking-tight text-[#0BB5F4]"
                             >
-                                {tab.label}
+                                {accuracyPercent}%
                             </Text>
-                        </Pressable>
-                    ))}
-                </View>
+                            <Text
+                                style={{ fontVariant: ['tabular-nums'] }}
+                                className="font-geist-medium text-xs text-[#CBD5E1]"
+                            >
+                                {correctCount} of {totalCount} Correct · {accuracyPercent >= 80 ? 'Great work!' : passed ? 'Solid effort!' : 'Keep practicing'}
+                            </Text>
+                        </View>
 
-                {/* Question Breakdown List */}
-                <View className="gap-3">
-                    {filteredAnswers.length === 0 ? (
-                        <View
-                            className="items-center justify-center rounded-2xl border border-[#E4E8EE] bg-white p-6 text-center"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            {filter === 'incorrect' ? (
-                                <>
-                                    <View className="mb-2 h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80">
-                                        <IconCheck size={20} color="#059669" strokeWidth={2.5} />
-                                    </View>
-                                    <Text className="font-geist-bold text-sm text-[#001428]">
-                                        Perfect Score!
-                                    </Text>
-                                    <Text className="mt-0.5 text-center font-geist text-xs text-[#526071]">
-                                        You answered every question correctly in this session.
-                                    </Text>
-                                </>
-                            ) : filter === 'correct' ? (
-                                <>
-                                    <View className="mb-2 h-10 w-10 items-center justify-center rounded-xl bg-rose-50 border border-rose-200/80">
-                                        <IconX size={20} color="#E11D48" strokeWidth={2.5} />
-                                    </View>
-                                    <Text className="font-geist-bold text-sm text-[#001428]">
-                                        No Correct Answers
-                                    </Text>
-                                    <Text className="mt-0.5 text-center font-geist text-xs text-[#526071]">
-                                        Review the explanations below to improve on your next attempt.
-                                    </Text>
-                                </>
-                            ) : (
-                                <Text className="font-geist text-xs text-[#526071]">
-                                    No questions found in this filter.
-                                </Text>
+                        <View className={`rounded-full px-3 py-1.5 ${passed ? 'bg-[#064E3B]' : 'bg-[#4C0519]'}`}>
+                            <Text className={`font-geist-semibold text-[11px] ${passed ? 'text-[#6EE7B7]' : 'text-[#FDA4AF]'}`}>
+                                {passed ? 'Passed' : 'Needs Review'}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <View className="flex-row gap-2.5">
+                        <View className="flex-1 gap-0.5 rounded-[16px] bg-[#0A2540] px-3 py-2.5">
+                            <Text className="font-geist-semibold text-[11px] text-[#94A3B8]">Subject</Text>
+                            <Text numberOfLines={1} className="font-geist-medium text-xs text-white">
+                                {subjectLabel}
+                            </Text>
+                        </View>
+                        <View className="flex-1 gap-0.5 rounded-[16px] bg-[#0A2540] px-3 py-2.5">
+                            <Text className="font-geist-semibold text-[11px] text-[#94A3B8]">Difficulty</Text>
+                            <Text numberOfLines={1} className="font-geist-medium text-xs text-white">
+                                {diffLabel}
+                            </Text>
+                        </View>
+                    </View>
+                </Motion3DCard>
+
+                {/* Question Breakdown Numbered Wave Card (Figma 12:164..186) */}
+                {answers.length > 0 && (
+                    <MotionEntrance
+                        delay={110}
+                        duration={360}
+                        offsetY={12}
+                        className="gap-2.5 rounded-[22px] border border-[#E2E8F0] bg-white px-4 py-3.5"
+                        style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                    >
+                        <View className="flex-row items-center justify-between">
+                            <Text className="font-geist-semibold text-[15px] tracking-tight text-[#001428]">
+                                Question Breakdown
+                            </Text>
+                            {selectedIdx !== null && (
+                                <Pressable onPress={() => setSelectedIdx(null)}>
+                                    <Text className="font-geist-semibold text-[11px] text-[#0284C7]">Show all</Text>
+                                </Pressable>
                             )}
                         </View>
+                        <View className="flex-row flex-wrap gap-1.5">
+                            {answers.map((a, idx) => {
+                                const isFocused = selectedIdx === idx;
+                                return (
+                                    <MotionDotPop
+                                        key={a.questionId || idx}
+                                        delay={180 + Math.min(idx, 20) * 40}
+                                    >
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`Question ${idx + 1}, ${a.correct ? 'correct' : 'incorrect'}`}
+                                            onPress={() => setSelectedIdx(isFocused ? null : idx)}
+                                            style={{
+                                                borderWidth: isFocused ? 1.5 : 0,
+                                                borderColor: '#001428',
+                                            }}
+                                            className={`h-7 min-w-[28px] items-center justify-center rounded-[10px] px-2 ${
+                                                a.correct ? 'bg-[#DCFCE7]' : 'bg-[#FFE4E6]'
+                                            }`}
+                                        >
+                                            <Text
+                                                style={{ fontVariant: ['tabular-nums'] }}
+                                                className={`font-geist-semibold text-[11px] ${
+                                                    a.correct ? 'text-[#059669]' : 'text-[#F43F5E]'
+                                                }`}
+                                            >
+                                                {idx + 1}
+                                            </Text>
+                                        </Pressable>
+                                    </MotionDotPop>
+                                );
+                            })}
+                        </View>
+                    </MotionEntrance>
+                )}
+
+                {/* Filter Pills */}
+                {selectedIdx === null && (
+                    <View className="flex-row gap-2">
+                        {[
+                            { id: 'all', label: `All (${answers.length})` },
+                            { id: 'incorrect', label: `Needs Review (${incorrectCount})` },
+                            { id: 'correct', label: `Correct (${correctCount})` },
+                        ].map(tab => {
+                            const selected = filter === tab.id;
+                            return (
+                                <Pressable
+                                    key={tab.id}
+                                    accessibilityRole="tab"
+                                    accessibilityState={{ selected }}
+                                    onPress={() => setFilter(tab.id)}
+                                    className={`flex-1 items-center justify-center rounded-full py-2 ${
+                                        selected ? 'bg-[#001428]' : 'border border-[#E2E8F0] bg-white'
+                                    }`}
+                                >
+                                    <Text className={`font-geist-semibold text-[11px] ${selected ? 'text-white' : 'text-[#526071]'}`}>
+                                        {tab.label}
+                                    </Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                )}
+
+                {/* AI Explanation Cards (Figma 12:187..201) */}
+                <View className="gap-3">
+                    {displayedAnswers.length === 0 ? (
+                        <View
+                            className="items-center justify-center rounded-[24px] border border-[#E2E8F0] bg-white p-6"
+                            style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                        >
+                            <View className={`mb-2 h-11 w-11 items-center justify-center rounded-full ${filter === 'incorrect' ? 'bg-[#DCFCE7]' : 'bg-[#FFE4E6]'}`}>
+                                {filter === 'incorrect' ? (
+                                    <IconCheck size={20} color="#059669" strokeWidth={2.5} />
+                                ) : (
+                                    <IconX size={20} color="#F43F5E" strokeWidth={2.5} />
+                                )}
+                            </View>
+                            <Text className="font-geist-semibold text-sm text-[#001428]">
+                                {filter === 'incorrect' ? 'Perfect Score!' : 'No matching questions'}
+                            </Text>
+                        </View>
                     ) : (
-                        filteredAnswers.map((item, idx) => {
-                            const isExpanded = expandedIds.has(item.questionId);
+                        displayedAnswers.map((item, idx) => {
                             const selectedOption = item.options?.find(o => o.id === item.selectedOptionId);
                             const correctOption = item.options?.find(o => o.id === item.correctOptionId);
 
                             return (
-                                <View
-                                    key={item.questionId}
-                                    className="overflow-hidden rounded-2xl border border-[#E4E8EE] bg-white"
-                                    style={{ borderCurve: 'continuous' }}
+                                <MotionEntrance
+                                    key={item.questionId || idx}
+                                    delay={180 + Math.min(idx, 6) * 55}
+                                    duration={340}
+                                    offsetY={14}
+                                    className="gap-2.5 rounded-[24px] border border-[#E2E8F0] bg-white p-4"
+                                    style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
                                 >
-                                    {/* Card Header Accordion Trigger */}
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        accessibilityState={{ expanded: isExpanded }}
-                                        onPress={() => toggleExpand(item.questionId)}
-                                        className="flex-row items-center justify-between p-4 active:opacity-80"
-                                    >
-                                        <View className="flex-1 flex-row items-start gap-3 pr-2">
-                                            {/* Correct / Incorrect Icon Badge */}
-                                            <View
-                                                className="mt-0.5 h-6 w-6 items-center justify-center rounded-full"
-                                                style={{
-                                                    backgroundColor: item.correct
-                                                        ? 'rgba(16, 185, 129, 0.15)'
-                                                        : 'rgba(239, 68, 68, 0.15)',
-                                                }}
-                                            >
-                                                {item.correct ? (
-                                                    <IconCheck size={14} color="#10b981" />
-                                                ) : (
-                                                    <IconX size={14} color="#ef4444" />
-                                                )}
-                                            </View>
-
-                                            <View className="flex-1">
-                                                <View className="flex-row items-center gap-2">
-                                                    <Text className="font-geist text-xs text-[#526071]">
-                                                        Question {idx + 1}
-                                                    </Text>
-                                                    {item.difficulty && (
-                                                        <View className={`rounded-full border px-2 py-0.5 ${DIFFICULTY_CONFIG[item.difficulty]?.bg || 'bg-[#F1F4F8]'} ${DIFFICULTY_CONFIG[item.difficulty]?.border || 'border-[#E4E8EE]'}`}>
-                                                            <Text className={`font-geist-semibold text-[10px] capitalize ${DIFFICULTY_CONFIG[item.difficulty]?.text || 'text-[#526071]'}`}>
-                                                                {item.difficulty}
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                </View>
-                                                <Text numberOfLines={isExpanded ? undefined : 2} className="mt-0.5 font-geist-medium text-sm text-[#001428]">
-                                                    {item.prompt}
-                                                </Text>
-                                            </View>
+                                    {/* Top Pill Row */}
+                                    <View className="flex-row items-center justify-between gap-2">
+                                        <View className={`rounded-full px-3 py-1.5 ${item.correct ? 'bg-[#DCFCE7]' : 'bg-[#FFE4E6]'}`}>
+                                            <Text className={`font-geist-semibold text-[11px] ${item.correct ? 'text-[#059669]' : 'text-[#F43F5E]'}`}>
+                                                Q{item.number} · {item.correct ? 'Correct' : 'Needs Review'}
+                                            </Text>
                                         </View>
+                                        <View className="rounded-full bg-[#D4F2FE] px-3 py-1.5">
+                                            <Text className="font-geist-semibold text-[11px] text-[#0284C7]">
+                                                AI Feedback
+                                            </Text>
+                                        </View>
+                                    </View>
 
-                                        {isExpanded ? (
-                                            <IconChevronUp size={20} color="#526071" />
-                                        ) : (
-                                            <IconChevronDown size={20} color="#526071" />
-                                        )}
-                                    </Pressable>
+                                    {/* Prompt */}
+                                    <Text className="font-geist-medium text-sm leading-5 text-[#001428]">
+                                        {item.prompt}
+                                    </Text>
 
-                                    {/* Expanded Details */}
-                                    {isExpanded && (
-                                        <View className="border-t border-[#E4E8EE] bg-[#F1F4F8] p-4 gap-3">
-                                            {/* Code Snippet if present */}
-                                            {item.code?.text && (
-                                                <View className="overflow-hidden rounded-xl bg-[#001428] p-3">
-                                                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                                                        <Text className="font-mono text-xs text-white">
-                                                            {item.code.text}
-                                                        </Text>
-                                                    </ScrollView>
-                                                </View>
-                                            )}
-
-                                            {/* Selected vs Correct Option */}
-                                            <View className="gap-2">
-                                                <View className="flex-row items-start gap-2">
-                                                    <Text className="font-geist-semibold text-xs text-[#526071]">Your Answer:</Text>
-                                                    <Text className={`flex-1 font-geist text-xs ${item.correct ? 'text-emerald-600' : 'text-[#DC2626]'}`}>
-                                                        {selectedOption ? `${selectedOption.id.toUpperCase()}. ${selectedOption.text}` : 'None'}
-                                                    </Text>
-                                                </View>
-
-                                                {!item.correct && (
-                                                    <View className="flex-row items-start gap-2">
-                                                        <Text className="font-geist-semibold text-xs text-[#526071]">Correct Answer:</Text>
-                                                        <Text className="flex-1 font-geist text-xs text-emerald-600">
-                                                            {correctOption ? `${correctOption.id.toUpperCase()}. ${correctOption.text}` : ''}
-                                                        </Text>
-                                                    </View>
-                                                )}
-                                            </View>
-
-                                            {/* AI Explanation Box */}
-                                            {item.explanation ? (
-                                                <View className="rounded-xl bg-white p-3 border border-[#E4E8EE]">
-                                                    <View className="mb-1 flex-row items-center gap-1.5">
-                                                        <IconSparkles size={14} color="#001428" />
-                                                        <Text className="font-geist-semibold text-xs text-[#001428]">Explanation</Text>
-                                                    </View>
-                                                    <Text className="font-geist text-xs leading-5 text-[#526071]">
-                                                        {item.explanation}
-                                                    </Text>
-                                                </View>
-                                            ) : null}
-
-                                            {/* Module Citations if present */}
-                                            {item.sources && item.sources.length > 0 && (
-                                                <View className="gap-1.5">
-                                                    <Text className="font-geist-semibold text-[11px] uppercase tracking-wider text-[#526071]">
-                                                        Module Reference
-                                                    </Text>
-                                                    {item.sources.map((src, sIdx) => (
-                                                        <View key={sIdx} className="rounded-xl border border-[#E4E8EE] bg-white p-2.5">
-                                                            {src.reference?.page && (
-                                                                <Text className="mb-1 font-geist-semibold text-[11px] text-[#001428]">
-                                                                    Page {src.reference.page}
-                                                                </Text>
-                                                            )}
-                                                            <Text className="font-geist italic text-xs leading-4 text-[#526071]">
-                                                                {`"${src.excerpt}"`}
-                                                            </Text>
-                                                        </View>
-                                                    ))}
-                                                </View>
-                                            )}
+                                    {item.code?.text && (
+                                        <View className="overflow-hidden rounded-[16px] bg-[#0A2540] p-3">
+                                            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                                <Text className="font-mono text-xs text-[#D4F2FE]">
+                                                    {item.code.text}
+                                                </Text>
+                                            </ScrollView>
                                         </View>
                                     )}
-                                </View>
+
+                                    {/* Yours / Correct Answer Pills */}
+                                    <View className="flex-row flex-wrap gap-2">
+                                        <View className={`rounded-full px-3 py-1.5 ${item.correct ? 'bg-[#DCFCE7]' : 'bg-[#FFE4E6]'}`}>
+                                            <Text className={`font-geist-semibold text-[11px] ${item.correct ? 'text-[#059669]' : 'text-[#F43F5E]'}`}>
+                                                Yours: {selectedOption ? selectedOption.text : 'None'}
+                                            </Text>
+                                        </View>
+                                        {!item.correct && correctOption && (
+                                            <View className="rounded-full bg-[#DCFCE7] px-3 py-1.5">
+                                                <Text className="font-geist-semibold text-[11px] text-[#059669]">
+                                                    Correct: {correctOption.text}
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </View>
+
+                                    {/* Ice Wash AI Explanation & Citation Box */}
+                                    {(item.explanation || (item.sources && item.sources.length > 0)) && (
+                                        <View className="gap-1.5 rounded-[16px] bg-[#EFF9FF] px-3.5 py-3">
+                                            {item.explanation ? (
+                                                <Text className="font-geist-medium text-xs leading-[18px] text-[#001428]">
+                                                    {item.explanation}
+                                                </Text>
+                                            ) : null}
+                                            {item.sources?.map((src, sIdx) => (
+                                                <Text key={sIdx} className="font-geist-semibold text-[11px] text-[#0284C7]">
+                                                    {src.reference?.page ? `Citation · Page ${src.reference.page}: ` : 'Citation: '}
+                                                    {src.excerpt ? `"${src.excerpt}"` : ''}
+                                                </Text>
+                                            ))}
+                                        </View>
+                                    )}
+                                </MotionEntrance>
                             );
                         })
                     )}
                 </View>
-
-                {/* Bottom Actions */}
-                <View className="gap-3 pt-4">
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Back to Dashboard"
-                        onPress={() => router.replace('/(main)/(tabs)/dashboard')}
-                        className="items-center justify-center rounded-2xl bg-[#001428] py-4 active:opacity-90"
-                    >
-                        <Text className="font-geist-semibold text-base text-white">Back to Dashboard</Text>
-                    </Pressable>
-
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Practice Another Quiz"
-                        onPress={() => router.replace('/(main)/quizzes/create')}
-                        className="items-center justify-center rounded-2xl bg-[#F1F4F8] py-3.5 active:opacity-80"
-                    >
-                        <Text className="font-geist-medium text-sm text-[#001428]">Practice Another Quiz</Text>
-                    </Pressable>
-                </View>
             </ScrollView>
+
+            {/* Sticky Bottom CTA (Figma 12:202) */}
+            <View style={{ zIndex: 2 }} className="border-t border-[#E2E8F0]/80 bg-[#F6F8FC]/95 px-6 py-4">
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Done. View Progress Report."
+                    onPress={() => router.replace('/(main)/report')}
+                    style={APPLE_HERO_STYLE}
+                    className="min-h-[52px] items-center justify-center rounded-full bg-[#001428] active:opacity-90"
+                >
+                    <Text className="font-geist-semibold text-[15px] text-white">
+                        Done · View Progress Report
+                    </Text>
+                </Pressable>
+            </View>
         </SafeAreaView>
     );
 }

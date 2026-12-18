@@ -1,25 +1,27 @@
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import IconUpload from '@tabler/icons-react-native/IconUpload';
+import IconCloudUpload from '@tabler/icons-react-native/IconCloudUpload';
+import IconSparkles from '@tabler/icons-react-native/IconSparkles';
+import IconStack2 from '@tabler/icons-react-native/IconStack2';
+import IconArrowUpRight from '@tabler/icons-react-native/IconArrowUpRight';
+import IconBell from '@tabler/icons-react-native/IconBell';
+import IconChevronRight from '@tabler/icons-react-native/IconChevronRight';
 import AuthButton from '@/components/AuthButton';
 import AuthMessage from '@/components/AuthMessage';
 import MaterialCard from '@/components/material-card';
+import CardSkeletonList from '@/components/card-skeleton';
+import { APPLE_CARD_STYLE, APPLE_HERO_STYLE, GlassBackdrop } from '@/components/glass-surface';
+import { Motion3DCard, MotionEntrance, MotionFloat } from '@/components/motion-primitives';
 import { deleteMaterial, listMaterials } from '@/lib/materials';
 import { listUserQuizzes } from '@/lib/quizzes';
-import { getUserStreak } from '@/lib/progress';
-import { getCurrentWeekDays, getDeviceTimeZone } from '@/lib/study-date';
+import { getTopicRecommendations, getUserStreak } from '@/lib/progress';
+import { getOwnProfile } from '@/lib/profile';
 import { useSession } from '@/providers/session-provider';
-
-
 import { useToast } from '@/providers/toast-provider';
-import CardSkeletonList from '@/components/card-skeleton';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import IconUpload from '@tabler/icons-react-native/IconUpload';
-import IconSparkles from '@tabler/icons-react-native/IconSparkles';
-import IconFileText from '@tabler/icons-react-native/IconFileText';
-import IconArrowRight from '@tabler/icons-react-native/IconArrowRight';
-import IconFlame from '@tabler/icons-react-native/IconFlame';
 import { THEME } from '@/lib/theme';
 
 export default function DashboardPage() {
@@ -28,8 +30,10 @@ export default function DashboardPage() {
     const userId = session?.user.id;
     const [materials, setMaterials] = useState([]);
     const [activeQuiz, setActiveQuiz] = useState(null);
-    const [quizCount, setQuizCount] = useState(0);
+    const [quizzes, setQuizzes] = useState([]);
+    const [recommendations, setRecommendations] = useState([]);
     const [streak, setStreak] = useState(null);
+    const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
 
     const [message, setMessage] = useState('');
@@ -40,7 +44,9 @@ export default function DashboardPage() {
     const failedOffset = useRef(0);
     const hasLoaded = useRef(false);
 
-    usePreventRemove(Boolean(deletingId), () => Alert.alert('Deletion in progress', 'Wait for deletion to finish before leaving this screen.'));
+    usePreventRemove(Boolean(deletingId), () =>
+        Alert.alert('Deletion in progress', 'Wait for deletion to finish before leaving this screen.')
+    );
 
     const load = useCallback(async (offset = 0, silent = false) => {
         if (!userId || working.current) return;
@@ -53,33 +59,44 @@ export default function DashboardPage() {
         try {
             const result = await listMaterials(offset);
             if (id !== requestId.current) return;
-            setMaterials(value => offset === 0 ? result.materials
-                : [...value, ...result.materials.filter(item => !value.some(existing => existing.id === item.id))]);
+            setMaterials(value =>
+                offset === 0
+                    ? result.materials
+                    : [...value, ...result.materials.filter(item => !value.some(existing => existing.id === item.id))]
+            );
             setNextOffset(result.nextOffset);
             hasLoaded.current = true;
 
-            // Load quizzes for Dashboard metrics and active resume banner
             listUserQuizzes()
                 .then(res => {
                     const list = res.quizzes ?? [];
-                    setQuizCount(list.length);
+                    setQuizzes(list);
                     const active = list.find(q => q.session?.status === 'active');
                     setActiveQuiz(active || null);
                 })
                 .catch(() => {});
 
-
-            // Load study streak
-            getUserStreak()
-                .then(res => {
-                    setStreak(res.streak ?? null);
-                })
+            getTopicRecommendations()
+                .then(res => setRecommendations(res.recommendations ?? []))
                 .catch(() => {});
 
+            getUserStreak()
+                .then(res => setStreak(res.streak ?? null))
+                .catch(() => {});
+
+            getOwnProfile()
+                .then(res => { if (res) setProfile(res); })
+                .catch(() => {});
         } catch (error) {
-            if (id === requestId.current) { failedOffset.current = offset; setMessage(error.message || 'Could not load your modules.'); }
+            if (id === requestId.current) {
+                failedOffset.current = offset;
+                setMessage(error.message || 'Could not load your modules.');
+            }
         } finally {
-            if (id === requestId.current) { working.current = false; setLoading(false); }
+            if (id === requestId.current) {
+                working.current = false;
+                setLoading(false);
+            }
         }
     }, [userId]);
 
@@ -130,343 +147,423 @@ export default function DashboardPage() {
         }
     }
 
-    const timeZone = getDeviceTimeZone();
-    const currentWeek = getCurrentWeekDays(timeZone);
-    const studiedDatesSet = new Set(streak?.recentDays || []);
+    const email = session?.user?.email || '';
+    const fullName = profile?.full_name || (email.includes('@') ? email.split('@')[0] : 'Student');
+    const firstName = fullName.trim().split(/\s+/)[0] || 'Student';
+    const initials = fullName
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(part => part.charAt(0).toUpperCase())
+        .join('') || 'R';
 
-    const weekVelocity = currentWeek.map(day => {
-        const hasStudied = studiedDatesSet.has(day.dateString);
-        return {
-            ...day,
-            hasStudied,
-            intensity: hasStudied ? 1.0 : day.isToday ? 0.35 : 0.1,
-        };
-    });
+    const avgReadiness = useMemo(() => {
+        const completed = quizzes.filter(q => q.session?.status === 'completed' && q.questionCount > 0);
+        if (completed.length === 0) return null;
+        const totalPct = completed.reduce(
+            (sum, item) => sum + (item.session.correctCount / item.questionCount) * 100,
+            0
+        );
+        return Math.round(totalPct / completed.length);
+    }, [quizzes]);
+
+    const currentStreak = streak?.currentStreak ?? 0;
+    const isFreshEmpty = !loading && !message && materials.length === 0 && quizzes.length === 0;
+    const topRec = recommendations[0] || null;
 
     return (
-        <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
-            <FlatList data={materials} keyExtractor={material => material.id}
-                renderItem={({ item }) => <MaterialCard material={item} deleting={deletingId === item.id} disabled={Boolean(deletingId) || loading}
-                    onDelete={() => confirmDeletion(item)} onPress={() => router.push({ pathname: '/(main)/materials/[materialId]', params: { materialId: item.id } })} />}
-                contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 720, alignSelf: 'center', padding: 20, paddingTop: 24, paddingBottom: 32, gap: 12 }}
-                refreshing={loading && materials.length > 0} onRefresh={() => load()}
-                ListHeaderComponent={<View className="gap-6 pb-2">
-                    {/* Top Greeting Header */}
-                    <View className="flex-row items-center justify-between">
-                        <View className="min-w-0 flex-1 pr-3">
-                            <Text accessibilityRole="header" numberOfLines={2} className="font-geist-bold text-2xl tracking-tight text-[#001428]">
-                                Course Review
-                            </Text>
-                            <Text className="mt-1 font-geist text-xs text-[#526071]">
-                                Upload course materials and practice for upcoming exams.
-                            </Text>
-                        </View>
-                        <Image
-                            source={require('../../../../assets/illustrations/studying-amico-storyset-navy.png')}
-                            style={{ width: 92, height: 92 }}
-                            resizeMode="contain"
-                            accessible={false}
-                        />
-                    </View>
-
-                    {/* Quick KPI Strip */}
-                    <View
-                        className="flex-row items-center divide-x divide-[#E4E8EE] rounded-2xl border border-[#E4E8EE] bg-white py-3 shadow-xs"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="flex-1 items-center px-1">
-                            <Text numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-xl text-[#001428]">
-                                {materials.length}
-                            </Text>
-                            <Text numberOfLines={1} className="mt-0.5 font-geist-medium text-[11px] text-[#526071]">
-                                Modules
-                            </Text>
-                        </View>
-                        <View className="flex-1 items-center px-1">
-                            <Text numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-xl text-[#001428]">
-                                {quizCount}
-                            </Text>
-                            <Text numberOfLines={1} className="mt-0.5 font-geist-medium text-[11px] text-[#526071]">
-                                Quizzes
-                            </Text>
-                        </View>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Study streak: ${streak?.currentStreak ?? 0} days. Tap to view performance report.`}
-                            onPress={() => router.push('/(main)/report')}
-                            style={({ pressed }) => [{ transform: [{ scale: pressed ? 0.95 : 1 }] }]}
-                            className="flex-1 items-center px-1 active:opacity-75"
-                        >
-                            <View className="flex-row items-center gap-1">
-                                <IconFlame
-                                    size={15}
-                                    color={streak?.hasStudiedToday && (streak?.currentStreak ?? 0) > 0 ? '#D97706' : '#94A3B8'}
-                                    fill={streak?.hasStudiedToday && (streak?.currentStreak ?? 0) > 0 ? '#FDE68A' : 'none'}
-                                    strokeWidth={2}
-                                />
-                                <Text numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }} className="font-geist-bold text-xl text-[#001428]">
-                                    {streak?.currentStreak ?? 0}
-                                </Text>
-                            </View>
-                            <Text numberOfLines={1} className="mt-0.5 font-geist-medium text-[11px] text-[#526071]">
-                                Day Streak
-                            </Text>
-                        </Pressable>
-                    </View>
-
-                    {/* 7-Day Study Velocity & Consistency Strip (Compact) */}
-                    <View
-                        className="overflow-hidden rounded-2xl border border-[#E4E8EE] bg-white p-3.5 shadow-xs"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="mb-2 flex-row items-center justify-between">
-                            <View className="flex-1 pr-2">
-                                <Text className="font-geist-bold text-xs text-[#001428]">
-                                    Weekly Activity
-                                </Text>
-                                <Text className="mt-0.5 font-geist text-[11px] text-[#526071]">
-                                    {streak?.hasStudiedToday
-                                        ? 'Study session recorded today'
-                                        : 'Complete a quiz today to keep your streak'}
-                                </Text>
-                            </View>
+        <SafeAreaView className="flex-1 bg-[#F6F8FC]" edges={['top', 'left', 'right']}>
+            <GlassBackdrop />
+            <FlatList
+                style={{ flex: 1, zIndex: 1 }}
+                data={materials}
+                keyExtractor={material => material.id}
+                renderItem={({ item }) => (
+                    <MaterialCard
+                        material={item}
+                        deleting={deletingId === item.id}
+                        disabled={Boolean(deletingId) || loading}
+                        onDelete={() => confirmDeletion(item)}
+                        onPress={() =>
+                            router.push({ pathname: '/(main)/materials/[materialId]', params: { materialId: item.id } })
+                        }
+                    />
+                )}
+                contentContainerStyle={{
+                    flexGrow: 1,
+                    width: '100%',
+                    maxWidth: 720,
+                    alignSelf: 'center',
+                    paddingHorizontal: 24,
+                    paddingTop: 10,
+                    paddingBottom: 118,
+                    gap: 12,
+                }}
+                showsVerticalScrollIndicator={false}
+                refreshing={loading && materials.length > 0}
+                onRefresh={() => load()}
+                ListHeaderComponent={
+                    <View className="gap-4 pb-1">
+                        {/* Top Greeting Pill (Figma Tabs / 01 Dashboard 42:120) */}
+                        <MotionEntrance delay={20} duration={300} offsetY={8} className="flex-row items-center justify-between">
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel={`Study streak: ${streak?.currentStreak ?? 0} days. View performance report.`}
-                                onPress={() => router.push('/(main)/report')}
-                                style={({ pressed }) => [{ borderCurve: 'continuous', transform: [{ scale: pressed ? 0.96 : 1 }] }]}
-                                className="flex-row items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 active:opacity-75"
+                                accessibilityLabel={`Hello, ${firstName}. Open profile.`}
+                                onPress={() => router.push('/(main)/(tabs)/profile')}
+                                className="flex-row items-center gap-2 rounded-full border border-[#E2E8F0] bg-white py-1 pl-1 pr-3.5 active:opacity-85"
                             >
-                                <IconFlame
-                                    size={12}
-                                    color="#D97706"
-                                    fill={(streak?.currentStreak ?? 0) > 0 ? '#FDE68A' : 'none'}
-                                    strokeWidth={2}
-                                />
-                                <Text
-                                    style={{ fontVariant: ['tabular-nums'] }}
-                                    className="font-geist-bold text-[11px] text-amber-900"
+                                <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-[#001428]">
+                                    <Text className="font-geist-semibold text-[11px] text-[#0BB5F4]">
+                                        {initials}
+                                    </Text>
+                                </View>
+                                <Text numberOfLines={1} className="max-w-[180px] font-geist-medium text-xs text-[#001428]">
+                                    Hello, {firstName}!
+                                </Text>
+                            </Pressable>
+                            {isFreshEmpty && (
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Open profile"
+                                    onPress={() => router.push('/(main)/(tabs)/profile')}
+                                    style={APPLE_CARD_STYLE}
+                                    className="h-[38px] w-[38px] items-center justify-center rounded-full border border-[#E2E8F0] bg-white active:opacity-80"
                                 >
-                                    {streak?.currentStreak ?? 0}d
-                                </Text>
-                            </Pressable>
-                        </View>
+                                    <IconBell size={18} color="#001428" strokeWidth={1.9} accessible={false} />
+                                </Pressable>
+                            )}
+                        </MotionEntrance>
 
-                        {/* Compact 7-Day Velocity Bars */}
-                        <View className="flex-row items-end justify-between px-1 pt-1.5 pb-0.5 gap-2">
-                            {weekVelocity.map((day) => {
-                                const barH = Math.max(8, Math.round(day.intensity * 38));
-                                const barColor = day.hasStudied
-                                    ? 'bg-amber-500'
-                                    : day.isToday
-                                    ? 'bg-[#001428]'
-                                    : 'bg-[#CBD5E1]';
-
-                                return (
-                                    <Pressable
-                                        key={day.dateString}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`${day.dayLabel}, ${day.dayNumber}: ${
-                                            day.hasStudied
-                                                ? 'Study session completed'
-                                                : day.isToday
-                                                ? 'Due today'
-                                                : 'No recorded activity'
-                                        }`}
-                                        className="flex-1 items-center gap-1 active:opacity-75"
-                                    >
-                                        {/* Status glyph on top of the bar */}
-                                        <View className="h-3.5 items-center justify-center">
-                                            {day.hasStudied ? (
-                                                <IconFlame size={12} color="#D97706" fill="#FDE68A" strokeWidth={2} />
-                                            ) : day.isToday ? (
-                                                <View className="h-1.5 w-1.5 rounded-full bg-[#001428]" />
-                                            ) : null}
-                                        </View>
-
-                                        {/* Visual Bar Pill */}
-                                        <View className="h-[38px] w-full items-center justify-end">
-                                            <View
-                                                className={`w-full max-w-[20px] rounded-full ${barColor}`}
-                                                style={{ height: barH }}
-                                            />
-                                        </View>
-
-                                        {/* Day & Date Labels */}
-                                        <View className="items-center">
-                                            <Text
-                                                className={`font-geist text-[10px] ${
-                                                    day.isToday ? 'font-geist-bold text-[#001428]' : 'text-[#526071]'
-                                                }`}
-                                            >
-                                                {day.dayLabel}
-                                            </Text>
-                                            <Text
-                                                style={{ fontVariant: ['tabular-nums'] }}
-                                                className={`font-geist text-[9px] ${
-                                                    day.isToday ? 'font-geist-bold text-[#001428]' : 'text-[#94A3B8]'
-                                                }`}
-                                            >
-                                                {day.dayNumber}
-                                            </Text>
-                                        </View>
-                                    </Pressable>
-                                );
-                            })}
-                        </View>
-
-                        {/* Bottom Footer Action Link */}
-                        <View className="mt-2.5 flex-row items-center justify-between border-t border-[#F1F4F8] pt-2">
-                            <Text className="font-geist text-[10px] text-[#526071]">
-                                Amber marks days with completed study sessions
+                        {/* 2-Tone Display Headline */}
+                        <MotionEntrance delay={50} duration={340} offsetY={10}>
+                            <Text
+                                accessibilityRole="header"
+                                className="font-geist-bold text-[28px] leading-[34px] tracking-tight text-[#001428]"
+                            >
+                                {isFreshEmpty ? 'Ready to start\n' : 'Need help\n'}
+                                <Text className="text-[#526071]">reviewing</Text> today?
                             </Text>
-                        </View>
-                    </View>
+                        </MotionEntrance>
 
-
-
-
-
-                    {/* Active In-Progress Quiz Card on Dashboard (Compact Apple-style Capsule) */}
-                    {activeQuiz && (() => {
-                        const activeProgress = Math.round((activeQuiz.session.answeredCount / activeQuiz.questionCount) * 100);
-                        return (
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel={`Resume active quiz for ${activeQuiz.sourceTitle || 'General Practice'}, ${activeProgress}% complete`}
-                                accessibilityHint="Navigates to the active quiz session"
-                                onPress={() => router.push(`/(main)/quizzes/${activeQuiz.session.id}`)}
-                                className="overflow-hidden rounded-2xl border border-[#001428]/15 bg-white shadow-xs active:opacity-95"
-                                style={({ pressed }) => [{
-                                    borderCurve: 'continuous',
-                                    transform: [{ scale: pressed ? 0.985 : 1 }],
-                                }]}
-                            >
-                                <View className="flex-row items-center justify-between p-3.5">
-                                    <View className="flex-1 pr-3">
-                                        <Text className="font-geist-semibold text-[11px] uppercase tracking-wider text-emerald-700">
-                                            In Progress ({activeProgress}%)
+                        {/* 2-Card Bento Stats Row (Figma 42:133) */}
+                        <View className="flex-row gap-3.5">
+                            <MotionEntrance delay={80} duration={360} offsetY={12} className="flex-1">
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Study streak: ${currentStreak} days. View performance report.`}
+                                    onPress={() => router.push('/(main)/report')}
+                                    className="h-[134px] justify-between rounded-[24px] bg-[#D4F2FE] p-4 active:opacity-90"
+                                >
+                                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#0BB5F4]">
+                                        <IconSparkles size={16} color="#FFFFFF" strokeWidth={2.2} accessible={false} />
+                                    </View>
+                                    <View>
+                                        <Text
+                                            numberOfLines={1}
+                                            style={{ fontVariant: ['tabular-nums'] }}
+                                            className="font-geist-bold text-[22px] leading-7 tracking-tight text-[#001428]"
+                                        >
+                                            {currentStreak} {currentStreak === 1 ? 'Day' : 'Days'}
                                         </Text>
-                                        <Text numberOfLines={1} className="mt-1 font-geist-bold text-sm text-[#001428]">
-
-                                            {activeQuiz.sourceTitle || 'General Practice'}
-                                        </Text>
-                                        <Text numberOfLines={1} className="mt-0.5 font-geist text-[11px] text-[#526071]">
-                                            Question {activeQuiz.session.answeredCount} of {activeQuiz.questionCount} answered
+                                        <Text className="mt-0.5 font-geist-medium text-xs text-[#526071]">
+                                            {currentStreak > 0 ? 'Study Streak' : 'Start your streak'}
                                         </Text>
                                     </View>
-                                    <View className="flex-row items-center gap-1.5 rounded-full bg-[#001428] px-3 py-2 shadow-xs">
-                                        <Text className="font-geist-semibold text-xs text-white">Resume</Text>
-                                        <IconArrowRight size={13} color="white" />
+                                </Pressable>
+                            </MotionEntrance>
+
+                            <MotionEntrance delay={140} duration={360} offsetY={12} className="flex-1">
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={
+                                        avgReadiness !== null
+                                            ? `Average readiness: ${avgReadiness} percent. View performance report.`
+                                            : 'No readiness score yet. View quizzes.'
+                                    }
+                                    onPress={() => router.push('/(main)/report')}
+                                    style={APPLE_CARD_STYLE}
+                                    className="h-[134px] justify-between rounded-[24px] border border-[#E2E8F0] bg-white p-4 active:opacity-90"
+                                >
+                                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#EEF2F7]">
+                                        <IconSparkles size={16} color="#001428" strokeWidth={2.2} accessible={false} />
                                     </View>
-                                </View>
-                                <View className="h-1 w-full bg-[#E2E8F0]">
-                                    <View
-                                        className="h-full bg-[#001428]"
-                                        style={{ width: `${activeProgress}%` }}
-                                    />
-                                </View>
-                            </Pressable>
-                        );
-                    })()}
-
-                    {/* Action Cards Grid */}
-                    <View className="flex-row gap-3">
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Upload module"
-                            accessibilityHint="Choose a PDF or DOCX to import as a module."
-                            accessibilityState={{ disabled: Boolean(deletingId) }}
-                            disabled={Boolean(deletingId)}
-                            onPress={() => router.push('/(main)/materials/import')}
-                            className="flex-1 rounded-2xl border border-[#001428] bg-[#001428] p-3.5 shadow-sm active:scale-[0.98] active:opacity-95"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="mb-2 h-8 w-8 items-center justify-center rounded-xl bg-white/10">
-                                <IconUpload size={18} color="white" accessible={false} />
-                            </View>
-                            <Text numberOfLines={1} className="font-geist-semibold text-sm text-white">Upload Module</Text>
-                            <Text numberOfLines={1} className="mt-0.5 font-geist text-[11px] text-white/70">PDF or DOCX notes</Text>
-                        </Pressable>
-
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Generate AI Quiz"
-                            accessibilityHint="Generate a new practice quiz from modules or topics."
-                            onPress={() => router.push('/(main)/quizzes/create')}
-                            className="flex-1 rounded-2xl border border-[#E4E8EE] bg-white p-3.5 shadow-sm active:scale-[0.98] active:bg-[#F8FAFC]"
-                            style={{ borderCurve: 'continuous' }}
-                        >
-                            <View className="mb-2 h-8 w-8 items-center justify-center rounded-xl bg-[#F1F4F8]">
-                                <IconSparkles size={18} color="#001428" accessible={false} />
-                            </View>
-                            <Text numberOfLines={1} className="font-geist-semibold text-sm text-[#001428]">Practice Quiz</Text>
-                            <Text numberOfLines={1} className="mt-0.5 font-geist text-[11px] text-[#526071]">Tests by topic or notes</Text>
-                        </Pressable>
-                    </View>
-
-                    {/* Modules Section Header */}
-                    <View className="pt-2">
-                        <Text accessibilityRole="header" className="font-geist-bold text-2xl tracking-tight text-[#001428]">
-                            Your modules
-                        </Text>
-                        <Text className="mt-0.5 font-geist text-xs text-[#526071]">
-                            Approved notes ready for practice quizzes
-                        </Text>
-                    </View>
-
-                </View>}
-                ListEmptyComponent={loading && !message ? (
-                    <CardSkeletonList count={3} type="module" />
-                ) : !loading && !message ? (
-                    <View
-                        className="items-center justify-center rounded-3xl border border-[#E4E8EE] bg-white p-7 text-center shadow-sm"
-                        style={{ borderCurve: 'continuous' }}
-                    >
-                        <View className="mb-3.5 h-14 w-14 items-center justify-center rounded-2xl bg-[#F1F4F8]">
-                            <IconFileText size={28} color="#001428" />
+                                    <View>
+                                        <Text
+                                            numberOfLines={1}
+                                            style={{ fontVariant: ['tabular-nums'] }}
+                                            className="font-geist-bold text-[22px] leading-7 tracking-tight text-[#001428]"
+                                        >
+                                            {avgReadiness !== null ? `${avgReadiness}%` : '—'}
+                                        </Text>
+                                        <Text className="mt-0.5 font-geist-medium text-xs text-[#526071]">
+                                            {avgReadiness !== null ? 'Avg Readiness' : 'No score yet'}
+                                        </Text>
+                                    </View>
+                                </Pressable>
+                            </MotionEntrance>
                         </View>
-                        <Text className="font-geist-bold text-lg text-[#001428]">
-                            No modules yet
-                        </Text>
-                        <Text className="mt-1.5 max-w-xs text-center font-geist text-xs leading-5 text-[#526071]">
-                            Upload lecture notes (PDF or DOCX) to study your course materials, or jump right in with pre-loaded curriculum topics.
-                        </Text>
-                        <View className="mt-5 w-full max-w-xs gap-2.5">
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel="Upload your first module"
-                                accessibilityHint="Navigate to upload lecture notes in PDF or DOCX format"
-                                onPress={() => router.push('/(main)/materials/import')}
-                                className="flex-row items-center justify-center gap-2 rounded-2xl bg-[#001428] py-3.5 shadow-sm active:scale-[0.98] active:opacity-90"
-                                style={{ borderCurve: 'continuous' }}
-                            >
-                                <IconUpload size={16} color="white" />
-                                <Text className="font-geist-semibold text-xs text-white">Upload First Module</Text>
-                            </Pressable>
-                            <Pressable
-                                accessibilityRole="button"
-                                accessibilityLabel="Practice curriculum topics"
-                                accessibilityHint="Start a practice quiz immediately using pre-loaded curriculum topics"
-                                onPress={() => router.push('/(main)/quizzes/create')}
-                                className="flex-row items-center justify-center gap-2 rounded-2xl border border-[#E4E8EE] bg-white py-3 active:scale-[0.98] active:bg-[#F8FAFC]"
-                                style={{ borderCurve: 'continuous' }}
-                            >
-                                <IconSparkles size={16} color="#001428" />
-                                <Text className="font-geist-semibold text-xs text-[#001428]">Practice Curriculum Topics</Text>
-                            </Pressable>
-                        </View>
+
+                        {/* Empty State: Guided Bento (Figma 69:109, no mascot) */}
+                        {isFreshEmpty ? (
+                            <View className="gap-4">
+                                <MotionEntrance
+                                    delay={180}
+                                    duration={420}
+                                    offsetY={16}
+                                    scaleFrom={0.96}
+                                    className="gap-4 rounded-[26px] border border-[#E2E8F0] bg-white p-5"
+                                    style={[{ borderCurve: 'continuous' }, APPLE_CARD_STYLE]}
+                                >
+                                    <View className="flex-row items-center gap-3.5">
+                                        <View
+                                            className="h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-[#D4F2FE]"
+                                            style={{ borderCurve: 'continuous' }}
+                                        >
+                                            <MotionFloat amplitude={3.5} duration={1350} delay={600}>
+                                                <IconCloudUpload size={26} color="#0284C7" strokeWidth={1.9} accessible={false} />
+                                            </MotionFloat>
+                                        </View>
+                                        <View className="flex-1">
+                                            <Text className="font-geist-bold text-[17px] leading-[22px] text-[#001428]">
+                                                Start with one lecture
+                                            </Text>
+                                            <Text className="mt-1 font-geist text-[13px] leading-[18px] text-[#526071]">
+                                                Upload a PDF or DOCX to unlock AI quizzes and flashcards.
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Upload First Module"
+                                        onPress={() => router.push('/(main)/materials/import')}
+                                        style={APPLE_HERO_STYLE}
+                                        className="min-h-[48px] items-center justify-center rounded-full bg-[#001428] px-5 py-3 active:opacity-90"
+                                    >
+                                        <Text className="font-geist-semibold text-[15px] text-white">
+                                            Upload First Module
+                                        </Text>
+                                    </Pressable>
+                                </MotionEntrance>
+
+                                <MotionEntrance delay={240} duration={300} offsetY={8}>
+                                    <Text className="font-geist-semibold text-[13px] text-[#526071]">
+                                        Or try right away
+                                    </Text>
+                                </MotionEntrance>
+
+                                <View className="flex-row gap-3">
+                                    <MotionEntrance delay={280} duration={360} offsetY={12} className="flex-1">
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Practice Quiz. Try a BSIT subject."
+                                            onPress={() => router.push('/(main)/quizzes/create')}
+                                            className="gap-2.5 rounded-[22px] bg-[#E8EEFF] p-4 active:opacity-85"
+                                        >
+                                            <View className="h-[36px] w-[36px] items-center justify-center rounded-full bg-white">
+                                                <IconSparkles size={17} color="#5B7CFA" strokeWidth={2} accessible={false} />
+                                            </View>
+                                            <View>
+                                                <Text className="font-geist-bold text-sm text-[#001428]">Practice Quiz</Text>
+                                                <Text className="mt-0.5 font-geist text-xs text-[#526071]">Try a BSIT subject</Text>
+                                            </View>
+                                        </Pressable>
+                                    </MotionEntrance>
+
+                                    <MotionEntrance delay={340} duration={360} offsetY={12} className="flex-1">
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Flashcards. Build a term deck."
+                                            onPress={() => router.push('/(main)/flashcards/create')}
+                                            className="gap-2.5 rounded-[22px] bg-[#DCFCE7] p-4 active:opacity-85"
+                                        >
+                                            <View className="h-[36px] w-[36px] items-center justify-center rounded-full bg-white">
+                                                <IconStack2 size={17} color="#059669" strokeWidth={2} accessible={false} />
+                                            </View>
+                                            <View>
+                                                <Text className="font-geist-bold text-sm text-[#001428]">Flashcards</Text>
+                                                <Text className="mt-0.5 font-geist text-xs text-[#526071]">Build a term deck</Text>
+                                            </View>
+                                        </Pressable>
+                                    </MotionEntrance>
+                                </View>
+                            </View>
+                        ) : (
+                            <>
+                                {/* Quick Tools Stack (Figma 42:148 — 3 stacked pastel rows) */}
+                                <View className="gap-2.5">
+                                    <MotionEntrance delay={140} duration={340} offsetY={12}>
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="AI Quiz. MCQ, True/False and Coding."
+                                            onPress={() => router.push('/(main)/quizzes/create')}
+                                            className="flex-row items-center justify-between rounded-[22px] bg-[#E8EEFF] px-3.5 py-3 active:opacity-85"
+                                        >
+                                            <View className="flex-1 flex-row items-center gap-3 pr-3">
+                                                <View className="h-10 w-10 items-center justify-center rounded-full bg-white">
+                                                    <IconSparkles size={18} color="#5B7CFA" strokeWidth={2} accessible={false} />
+                                                </View>
+                                                <View className="flex-1">
+                                                    <Text className="font-geist-semibold text-[15px] text-[#001428]">AI Quiz</Text>
+                                                    <Text numberOfLines={1} className="mt-0.5 font-geist-semibold text-[11px] text-[#526071]">
+                                                        MCQ, True/False &amp; Coding
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-white">
+                                                <IconChevronRight size={15} color="#001428" strokeWidth={2.2} accessible={false} />
+                                            </View>
+                                        </Pressable>
+                                    </MotionEntrance>
+
+                                    <MotionEntrance delay={200} duration={340} offsetY={12}>
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Flashcards. Study terms with 3D flip decks."
+                                            onPress={() => router.push('/(main)/(tabs)/flashcards')}
+                                            className="flex-row items-center justify-between rounded-[22px] bg-[#DCFCE7] px-3.5 py-3 active:opacity-85"
+                                        >
+                                            <View className="flex-1 flex-row items-center gap-3 pr-3">
+                                                <View className="h-10 w-10 items-center justify-center rounded-full bg-white">
+                                                    <IconStack2 size={18} color="#059669" strokeWidth={2} accessible={false} />
+                                                </View>
+                                                <View className="flex-1">
+                                                    <Text className="font-geist-semibold text-[15px] text-[#001428]">Flashcards</Text>
+                                                    <Text numberOfLines={1} className="mt-0.5 font-geist-semibold text-[11px] text-[#526071]">
+                                                        Study terms with 3D flip decks
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-white">
+                                                <IconChevronRight size={15} color="#001428" strokeWidth={2.2} accessible={false} />
+                                            </View>
+                                        </Pressable>
+                                    </MotionEntrance>
+
+                                    <MotionEntrance delay={260} duration={340} offsetY={12}>
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Upload PDF. Import PDF or DOCX modules."
+                                            accessibilityState={{ disabled: Boolean(deletingId) }}
+                                            disabled={Boolean(deletingId)}
+                                            onPress={() => router.push('/(main)/materials/import')}
+                                            className="flex-row items-center justify-between rounded-[22px] bg-[#D4F2FE] px-3.5 py-3 active:opacity-85"
+                                        >
+                                            <View className="flex-1 flex-row items-center gap-3 pr-3">
+                                                <View className="h-10 w-10 items-center justify-center rounded-full bg-white">
+                                                    <IconUpload size={18} color="#0284C7" strokeWidth={2} accessible={false} />
+                                                </View>
+                                                <View className="flex-1">
+                                                    <Text className="font-geist-semibold text-[15px] text-[#001428]">Upload PDF</Text>
+                                                    <Text numberOfLines={1} className="mt-0.5 font-geist-semibold text-[11px] text-[#526071]">
+                                                        Import PDF or DOCX modules
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-white">
+                                                <IconChevronRight size={15} color="#001428" strokeWidth={2.2} accessible={false} />
+                                            </View>
+                                        </Pressable>
+                                    </MotionEntrance>
+                                </View>
+
+                                {/* 3D Dark Focus Recommendation / Active Quiz Card (Figma 42:182) */}
+                                <Motion3DCard delay={310} offsetY={18} scaleFrom={0.96} restingRotateX={3} restingRotateY={-2} perspective={1100}>
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={
+                                            activeQuiz
+                                                ? `Resume active quiz ${activeQuiz.sourceTitle || 'Practice Quiz'}`
+                                                : topRec
+                                                ? `Practice recommended topic ${topRec.topicName}`
+                                                : 'Start adaptive practice quiz'
+                                        }
+                                        onPress={() => {
+                                            if (activeQuiz) {
+                                                router.push(`/(main)/quizzes/${activeQuiz.session.id}`);
+                                            } else if (topRec) {
+                                                router.push({
+                                                    pathname: '/(main)/quizzes/create',
+                                                    params: { sourceKind: 'topic', topicId: topRec.topicId },
+                                                });
+                                            } else {
+                                                router.push('/(main)/quizzes/create');
+                                            }
+                                        }}
+                                        style={APPLE_HERO_STYLE}
+                                        className="gap-3 rounded-[26px] bg-[#001428] p-[18px] active:opacity-90"
+                                    >
+                                        <View className="flex-row items-center justify-between">
+                                            <View className="rounded-full bg-[#0A2540] px-3 py-1.5">
+                                                <Text className="font-geist-semibold text-[11px] text-[#67D4FB]">
+                                                    {activeQuiz
+                                                        ? `In Progress · ${activeQuiz.session.answeredCount}/${activeQuiz.questionCount}`
+                                                        : topRec
+                                                        ? `Recommended Focus · ${topRec.accuracy}%`
+                                                        : 'Adaptive Practice'}
+                                                </Text>
+                                            </View>
+                                            <View className="h-[34px] w-[34px] items-center justify-center rounded-full bg-[#0BB5F4]">
+                                                <IconArrowUpRight size={16} color="#FFFFFF" strokeWidth={2.2} accessible={false} />
+                                            </View>
+                                        </View>
+                                        <Text numberOfLines={1} className="font-geist-semibold text-[18px] leading-6 tracking-tight text-white">
+                                            {activeQuiz
+                                                ? activeQuiz.sourceTitle || 'Continue Quiz Session'
+                                                : topRec
+                                                ? topRec.topicName
+                                                : 'Start an Adaptive Quiz'}
+                                        </Text>
+                                        <Text className="font-geist-medium text-xs leading-4 text-[#94A3B8]">
+                                            {activeQuiz
+                                                ? `${activeQuiz.questionCount - activeQuiz.session.answeredCount} questions remaining in your current session.`
+                                                : topRec
+                                                ? 'Practice 10 adaptive questions to lift your accuracy above 75%.'
+                                                : 'Test your knowledge across your uploaded modules or BSIT subjects.'}
+                                        </Text>
+                                    </Pressable>
+                                </Motion3DCard>
+
+                                {/* Recent Modules Header + Report Link (Figma 42:191) */}
+                                <View className="flex-row items-center justify-between pt-1">
+                                    <Text accessibilityRole="header" className="font-geist-semibold text-[15px] tracking-tight text-[#001428]">
+                                        Recent Modules
+                                    </Text>
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Open Performance Report"
+                                        onPress={() => router.push('/(main)/report')}
+                                        className="py-1 active:opacity-70"
+                                    >
+                                        <Text className="font-geist-medium text-xs text-[#0284C7]">Report →</Text>
+                                    </Pressable>
+                                </View>
+                            </>
+                        )}
                     </View>
-                ) : null}
-                ListFooterComponent={<View className="gap-2">
-                    {loading && materials.length > 0 && <View className="items-center gap-2 py-5" accessibilityLiveRegion="polite">
-                        <ActivityIndicator color={THEME.primary} accessibilityLabel="Loading your modules" />
-                        <Text className="font-geist text-sm leading-6 text-[#526071]">Loading more modules…</Text>
-                    </View>}
-                    <AuthMessage message={message} isError />
-                    {!loading && Boolean(message) && <AuthButton submitLabel="Retry" disabled={Boolean(deletingId)} onSubmit={() => load(failedOffset.current)} />}
-                    {!loading && !message && nextOffset !== null && <AuthButton submitLabel="Load more modules" disabled={Boolean(deletingId)} onSubmit={() => load(nextOffset)} />}
-                </View>}
+                }
+                ListEmptyComponent={
+                    loading && !message ? (
+                        <CardSkeletonList count={3} type="module" />
+                    ) : null
+                }
+                ListFooterComponent={
+                    <View className="gap-2">
+                        {loading && materials.length > 0 && (
+                            <View className="items-center gap-2 py-5" accessibilityLiveRegion="polite">
+                                <ActivityIndicator color={THEME.accent} accessibilityLabel="Loading your modules" />
+                                <Text className="font-geist text-sm leading-6 text-[#64748B]">Loading more modules…</Text>
+                            </View>
+                        )}
+                        <AuthMessage message={message} isError />
+                        {!loading && Boolean(message) && (
+                            <AuthButton submitLabel="Retry" disabled={Boolean(deletingId)} onSubmit={() => load(failedOffset.current)} />
+                        )}
+                        {!loading && !message && nextOffset !== null && (
+                            <AuthButton submitLabel="Load more modules" disabled={Boolean(deletingId)} onSubmit={() => load(nextOffset)} />
+                        )}
+                    </View>
+                }
             />
         </SafeAreaView>
     );

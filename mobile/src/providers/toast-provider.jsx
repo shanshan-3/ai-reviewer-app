@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, FadeOut, ReduceMotion } from 'react-native-re
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import IconCheck from '@tabler/icons-react-native/IconCheck';
 import IconX from '@tabler/icons-react-native/IconX';
-import { THEME } from '@/lib/theme';
+import { FLOATING_DOCK_STYLE } from '@/components/glass-surface';
 
 const ToastContext = createContext(null);
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -74,15 +74,20 @@ export default function ToastProvider({ children }) {
             {toast && <KeyboardAvoidingView pointerEvents="box-none" behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}
                 style={{ position: 'absolute', bottom: Math.max(insets.bottom, segments.includes('(tabs)') ? tabBarHeight : 0) + 16, left: insets.left + 16, right: insets.right + 16, zIndex: 100 }}>
                 <Animated.View entering={FadeIn.duration(180).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
-                    exiting={FadeOut.duration(120).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}
-                    className="w-full max-w-[560px] flex-row items-center gap-3 self-center rounded-xl py-2 pl-4 pr-2"
-                    style={{ borderCurve: 'continuous', backgroundColor: THEME.successBackground, borderColor: THEME.successBorder, borderWidth: 1, borderLeftColor: THEME.success, borderLeftWidth: 4 }}>
-                    <IconCheck size={20} color={THEME.success} accessible={false} />
-                    <Text accessibilityLiveRegion="polite" style={{ color: THEME.successForeground }} className="flex-1 font-geist-medium text-sm leading-6">{toast.message}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss notification" onPress={() => setToast(null)}
-                        className="h-12 w-12 items-center justify-center rounded-lg active:opacity-60 focus:border-2 focus:border-foreground">
-                        <IconX size={20} color={THEME.successForeground} accessible={false} />
-                    </Pressable>
+                    exiting={FadeOut.duration(120).easing(EASE_OUT).reduceMotion(ReduceMotion.System)}>
+                    <View
+                        className="w-full max-w-[560px] flex-row items-center gap-3 self-center rounded-full bg-[#001428] py-2 pl-3 pr-2"
+                        style={FLOATING_DOCK_STYLE}
+                    >
+                        <View className="h-8 w-8 items-center justify-center rounded-full bg-[#0BB5F4]/20">
+                            <IconCheck size={16} color="#0BB5F4" strokeWidth={2.5} accessible={false} />
+                        </View>
+                        <Text accessibilityLiveRegion="polite" className="flex-1 font-geist-semibold text-xs leading-5 text-white">{toast.message}</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss notification" onPress={() => setToast(null)}
+                            className="h-10 w-10 items-center justify-center rounded-full active:bg-white/15">
+                            <IconX size={16} color="#94A3B8" accessible={false} />
+                        </Pressable>
+                    </View>
                 </Animated.View>
             </KeyboardAvoidingView>}
         </View>
